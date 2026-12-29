@@ -24,6 +24,9 @@ final class StatusBarController: NSObject {
     /// Moves replay mouse events, so they must never interleave.
     private let moveQueue = DispatchQueue(label: "tuck.mover")
     private var shownItems: [ShownItem] = []
+    /// Where each item that is out, on its way out or on its way back belongs. Main thread only.
+    private var homes: [HomeOrder.Away<AXUIElement>] = []
+    private var isQuitting = false
     private var rehideMonitor: Any?
 
     private var screen: NSScreen? { mainItem.button?.window?.screen ?? NSScreen.screens.first }
@@ -162,27 +165,99 @@ final class StatusBarController: NSObject {
 
     // MARK: - Moving items
 
-    /// Moves an item across the separator and confirms it arrived. Must run on `moveQueue`.
-    private func relocate(_ element: AXUIElement, toVisibleSide: Bool) -> Bool {
-        func arrived() -> (done: Bool, frame: CGRect, main: CGRect, separator: CGRect)? {
-            guard let frame = AX.frame(element) else { return nil }
-            let frames = DispatchQueue.main.sync {
-                (self.mainItem.button?.window?.frame, self.separator.button?.window?.frame, self.screen)
-            }
-            guard let main = frames.0, let sep = frames.1 else { return nil }
-            let done = toVisibleSide
-                ? MenuBarItem.visibility(of: frame, on: frames.2) == .visible
-                : frame.midX < sep.minX
-            return (done, frame, main, sep)
-        }
+    private struct BarFrames {
+        let main: CGRect
+        let separator: CGRect
+        let screen: NSScreen?
+    }
 
-        for _ in 0..<3 {
-            guard let state = arrived() else { return false }
-            if state.done { return true }
-            guard Mover.move(itemAt: state.frame, to: toVisibleSide ? .rightOf(state.main) : .leftOf(state.separator)) else { return false }
+    /// Where Tuck's own items are right now. Off the main thread this returns nil once Tuck is quitting, which
+    /// stops any move still in progress so that it cannot interfere with `returnShownItemsNow`.
+    private func barFrames() -> BarFrames? {
+        guard Thread.isMainThread else {
+            return DispatchQueue.main.sync { self.isQuitting ? nil : self.barFrames() }
+        }
+        guard let main = mainItem.button?.window?.frame, let sep = separator.button?.window?.frame else { return nil }
+        return BarFrames(main: main, separator: sep, screen: screen)
+    }
+
+    /// Gives the menu bar time to settle after a move. The main thread has to keep its run loop going meanwhile,
+    /// or it would not learn that Tuck's own items shifted.
+    private func settle() {
+        if Thread.isMainThread {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
+        } else {
             usleep(300_000)
         }
+    }
+
+    /// Moves an item across the separator and confirms it arrived. On its way back it goes beside its old neighbours.
+    /// Must run on `moveQueue`, or on the main thread once that queue has stopped.
+    private func relocate(_ element: AXUIElement, toVisibleSide: Bool) -> Bool {
+        func arrived() -> (done: Bool, frame: CGRect, bar: BarFrames)? {
+            guard let frame = AX.frame(element), let bar = barFrames() else { return nil }
+            let done = toVisibleSide
+                ? MenuBarItem.visibility(of: frame, on: bar.screen) == .visible
+                : frame.midX < bar.separator.minX
+            return (done, frame, bar)
+        }
+
+        for attempt in 0..<3 {
+            guard let state = arrived() else { return false }
+            if state.done { return true }
+            var moved = false
+            // The last attempt goes straight to the separator, in case the neighbour is what makes the move fail.
+            if !toVisibleSide, attempt < 2, let home = homeDestination(of: element, separator: state.bar.separator) {
+                moved = Mover.move(itemAt: state.frame, to: home)
+            }
+            if !moved {
+                moved = Mover.move(itemAt: state.frame, to: toVisibleSide ? .rightOf(state.bar.main) : .leftOf(state.bar.separator))
+            }
+            guard moved else { return false }
+            settle()
+        }
         return arrived()?.done ?? false
+    }
+
+    // MARK: - Remembering places
+
+    /// Records the hidden section's order just before `element` leaves it. Must run on `moveQueue`.
+    private func rememberHome(of element: AXUIElement, among candidates: [AXUIElement]) {
+        guard let bar = barFrames() else { return }
+        let present = candidates
+            .compactMap { candidate in AX.frame(candidate, timeout: 0.4).map { (element: candidate, x: $0.midX) } }
+            .filter { $0.x < bar.separator.minX }
+            .sorted { $0.x < $1.x }
+            .map(\.element)
+        let isHidden = present.contains { CFEqual($0, element) }
+        DispatchQueue.main.sync {
+            // Opened twice in quick succession: it is already out, and its place is already known.
+            if !isHidden, self.homes.contains(where: { CFEqual($0.item, element) }) { return }
+            self.forgetHome(of: element)
+            let order = HomeOrder.complete(present: present, away: self.homes, same: { CFEqual($0, $1) })
+            self.homes.append(HomeOrder.Away(item: element, order: order))
+        }
+    }
+
+    private func forgetHome(of element: AXUIElement) {
+        homes.removeAll { CFEqual($0.item, element) }
+    }
+
+    /// The place beside the nearest old neighbour that is still hidden, or nil if the separator is the best there is.
+    private func homeDestination(of element: AXUIElement, separator: CGRect) -> Mover.Destination? {
+        let homes = Thread.isMainThread ? self.homes : DispatchQueue.main.sync { self.homes }
+        guard let home = homes.first(where: { CFEqual($0.item, element) }) else { return nil }
+        // Neighbours that quit have no frame; ones that are out, or were dragged out, are right of the separator.
+        func hiddenFrame(_ neighbour: AXUIElement) -> CGRect? {
+            guard let frame = AX.frame(neighbour, timeout: 0.4), frame.width > 0, frame.midX < separator.minX else { return nil }
+            return frame
+        }
+        let spot = HomeOrder.spot(for: element, in: home.order, same: { CFEqual($0, $1) }, isPresent: { hiddenFrame($0) != nil })
+        switch spot {
+        case .leftOf(let neighbour): return hiddenFrame(neighbour).map { .leftOf($0) }
+        case .rightOf(let neighbour): return hiddenFrame(neighbour).map { .rightOf($0) }
+        case .separator: return nil
+        }
     }
 
     // MARK: - Opening items
@@ -195,13 +270,17 @@ final class StatusBarController: NSObject {
             return
         }
         // A tucked-away item's menu would open off screen, so put just that icon on the menu bar first.
+        let candidates = scanner.items.map(\.element)
         moveQueue.async {
+            self.rememberHome(of: item.element, among: candidates)
             let moved = self.relocate(item.element, toVisibleSide: true)
             DispatchQueue.main.async {
+                guard !self.isQuitting else { return }
                 if moved {
                     self.scheduleReturn(of: item)
                     Activator.press(item, forceClick: forceClick)
                 } else {
+                    self.forgetHome(of: item.element)
                     self.openByRevealingEverything(item, forceClick: forceClick)
                 }
             }
@@ -214,7 +293,7 @@ final class StatusBarController: NSObject {
             shownItems.remove(at: index)
         }
         let duration = Settings.showDuration
-        guard duration > 0 else { return }
+        guard duration > 0 else { return forgetHome(of: item.element) }
         let element = item.element
         let timer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
             self?.returnItem(element)
@@ -232,20 +311,33 @@ final class StatusBarController: NSObject {
             return
         }
         shownItems.remove(at: index)
-        moveQueue.async { _ = self.relocate(element, toVisibleSide: false) }
+        moveQueue.async {
+            _ = self.relocate(element, toVisibleSide: false)
+            // Forgotten only now, so that an item opened in the meantime still knew this one was out. When Tuck is
+            // quitting the move was cut short, and `returnShownItemsNow` needs the place to finish the job.
+            DispatchQueue.main.sync { if !self.isQuitting { self.forgetHome(of: element) } }
+        }
     }
 
     /// Puts every item that is out on loan back before Tuck quits, so nothing is left stranded.
     func returnShownItemsNow() {
-        guard let sep = separator.button?.window?.frame else { return }
-        for shown in shownItems {
-            shown.timer?.invalidate()
-            if let frame = AX.frame(shown.element) {
-                Mover.move(itemAt: frame, to: .leftOf(sep))
-                usleep(200_000)
-            }
-        }
+        isQuitting = true
+        shownItems.forEach { $0.timer?.invalidate() }
         shownItems.removeAll()
+        guard !homes.isEmpty else { return }
+
+        // Let a move that is under way stop first. It may be waiting for the main thread, so keep the run loop going.
+        let stopped = DispatchSemaphore(value: 0)
+        moveQueue.async { stopped.signal() }
+        let deadline = Date(timeIntervalSinceNow: 2)
+        while stopped.wait(timeout: .now()) == .timedOut, Date() < deadline {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+
+        // `homes` also covers items that were still on their way out or back. Each one stays listed until the end;
+        // what counts as a neighbour is decided by where items really are.
+        for home in homes { _ = relocate(home.item, toVisibleSide: false) }
+        homes.removeAll()
     }
 
     /// Fallback for items that refuse to be moved: show the whole hidden section while the item is in use.
