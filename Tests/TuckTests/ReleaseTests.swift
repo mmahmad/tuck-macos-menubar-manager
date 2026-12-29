@@ -36,4 +36,52 @@ final class ReleaseTests: XCTestCase {
         XCTAssertNil(Release(json: json(scheme: "http")))
         XCTAssertNil(Release(json: Data("{}".utf8)))
     }
+
+    // MARK: - Rolling back
+
+    private func list(_ versions: String..., prerelease: Bool = false) throws -> [Release] {
+        let entries = versions.map { version in
+            """
+            {"tag_name": "v\(version)", "html_url": "https://github.com/r", "draft": false, "prerelease": \(prerelease),
+             "assets": [{"name": "Tuck-\(version).zip", "browser_download_url": "https://github.com/z"}]}
+            """
+        }
+        return try XCTUnwrap(Release.list(json: Data("[\(entries.joined(separator: ","))]".utf8)))
+    }
+
+    private func previous(to version: String, in releases: [Release]) throws -> String? {
+        Release.previous(to: try XCTUnwrap(AppVersion(version)), in: releases)?.version.description
+    }
+
+    func testRollsBackToTheNewestOlderRelease() throws {
+        let releases = try list("0.9.0", "0.11.0", "0.10.0", "0.4.0")
+        XCTAssertEqual(try previous(to: "0.11.0", in: releases), "0.10.0")
+        XCTAssertEqual(try previous(to: "0.10.0", in: releases), "0.9.0")
+        XCTAssertNil(try previous(to: "0.4.0", in: releases))
+    }
+
+    func testRollsBackFromAReleaseThatWasWithdrawn() throws {
+        XCTAssertEqual(try previous(to: "0.5.0", in: list("0.4.0", "0.3.1")), "0.4.0")
+    }
+
+    func testNeverRollsBackToAVersionWithoutTheReleaseKey() throws {
+        let releases = try list("0.3.0", "0.2.0", "0.1.0")
+        XCTAssertEqual(try previous(to: "0.3.1", in: releases), "0.3.0")
+        XCTAssertNil(try previous(to: "0.3.0", in: releases))
+    }
+
+    func testListLeavesOutPrereleasesAndTellsFailureFromNothing() throws {
+        XCTAssertEqual(try list("0.4.0", prerelease: true), [])
+        XCTAssertEqual(Release.list(json: Data("[]".utf8)), [])
+        XCTAssertNil(Release.list(json: Data("{}".utf8)))
+    }
+
+    func testDoesNotOfferTheVersionThatWasLeft() throws {
+        let running = try XCTUnwrap(AppVersion("0.5.0"))
+        let left = AppVersion("0.6.0")
+        XCTAssertTrue(try XCTUnwrap(left).isUpdate(from: running, left: nil))
+        XCTAssertFalse(try XCTUnwrap(left).isUpdate(from: running, left: left))
+        XCTAssertTrue(try XCTUnwrap(AppVersion("0.6.1")).isUpdate(from: running, left: left))
+        XCTAssertFalse(running.isUpdate(from: running, left: nil))
+    }
 }

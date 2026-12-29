@@ -7,6 +7,7 @@ enum Settings {
     static let shortcutKey = "shortcut"
     static let checksForUpdatesKey = "checksForUpdates"
     private static let lastUpdateCheckKey = "lastUpdateCheck"
+    private static let leftVersionKey = "leftVersion"
     static let defaultShowDuration: Double = 30
 
     static func registerDefaults() {
@@ -43,5 +44,11 @@ enum Settings {
     static var lastUpdateCheck: Date {
         get { UserDefaults.standard.object(forKey: lastUpdateCheckKey) as? Date ?? .distantPast }
         set { UserDefaults.standard.set(newValue, forKey: lastUpdateCheckKey) }
+    }
+
+    /// The newest version the user rolled back from, which is not offered as an update again.
+    static var leftVersion: AppVersion? {
+        get { UserDefaults.standard.string(forKey: leftVersionKey).flatMap(AppVersion.init) }
+        set { UserDefaults.standard.set(newValue?.description, forKey: leftVersionKey) }
     }
 }
