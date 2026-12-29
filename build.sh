@@ -3,7 +3,7 @@
 #   ./build.sh           build only
 #   ./build.sh run       build and (re)launch from build/
 #   ./build.sh install   build, copy to /Applications and launch
-#   ./build.sh release   build an ad-hoc signed build/Tuck-<version>.zip for distribution
+#   ./build.sh release   build build/Tuck-<version>.zip for distribution, signed with the release key
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -16,10 +16,20 @@ cp "$(swift build -c release "${ARCHS[@]}" --show-bin-path)/Tuck" "$APP/Contents
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
 # A stable signing identity keeps the Accessibility grant valid across rebuilds; ad-hoc signing does not.
-# Release zips are ad-hoc signed so that no personal certificate is embedded in a public download.
+# Releases never use the personal identity, because its certificate would be embedded in a public download. They use
+# the key from scripts/create-signing-key.sh, which installed copies require before they accept an update.
 IDENTITY=$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development|Developer ID Application/ {print $2; exit}')
-[ "${1:-}" = release ] && IDENTITY=
-codesign --force --sign "${IDENTITY:--}" "$APP"
+REQUIREMENT=()
+if [ "${1:-}" = release ]; then
+    IDENTITY=$(security find-certificate -c "Tuck Release Signing" -Z 2>/dev/null | awk '/^SHA-1 hash:/ {print $3; exit}' || true)
+    if [ -n "$IDENTITY" ]; then
+        REQUIREMENT=(-r="designated => identifier \"com.mmahmad.tuck\" and certificate leaf = H\"$IDENTITY\"")
+    else
+        echo "warning: no release signing key, so installed copies of Tuck will refuse this build as an update." >&2
+        echo "         Run scripts/create-signing-key.sh once, or import your backup of the key." >&2
+    fi
+fi
+codesign --force --sign "${IDENTITY:--}" ${REQUIREMENT[@]+"${REQUIREMENT[@]}"} "$APP"
 echo "Built $APP (signed with: ${IDENTITY:-ad-hoc})"
 
 # Relaunching before the old instance has fully exited fails with LaunchServices error -600.

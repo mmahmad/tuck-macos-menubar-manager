@@ -1,0 +1,62 @@
+name: Release
+
+# Builds main, signs it with the release key and drafts a GitHub release for the version in Info.plist.
+# Nobody is offered the update until a person publishes the draft.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    environment: release # Holds the signing key; only main may use it.
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check that this version is new
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          if gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -qxF "v$version"; then
+            echo "::error::There already is a release or draft for v$version. Raise the version in Resources/Info.plist, or delete the draft."
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Import the release signing key
+        run: ./scripts/ci-import-signing-key.sh
+        env:
+          TUCK_SIGNING_KEY: ${{ secrets.TUCK_SIGNING_KEY }}
+          TUCK_SIGNING_KEY_PASSWORD: ${{ secrets.TUCK_SIGNING_KEY_PASSWORD }}
+
+      - name: Build the signed zip
+        run: ./build.sh release
+
+      - name: Check the zipped app
+        run: |
+          ditto -x -k "build/Tuck-$VERSION.zip" "$RUNNER_TEMP/unzipped"
+          app="$RUNNER_TEMP/unzipped/Tuck.app"
+          lipo "$app/Contents/MacOS/Tuck" -verify_arch arm64 x86_64
+          codesign --verify --strict --verbose=2 "$app"
+          codesign --display --verbose=2 "$app" 2>&1 | grep -x "Authority=Tuck Release Signing"
+
+      - name: Draft the release
+        run: >
+          gh release create "v$VERSION" "build/Tuck-$VERSION.zip" --draft --title "Tuck $VERSION"
+          --generate-notes --target "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
