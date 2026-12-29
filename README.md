@@ -73,9 +73,11 @@ Once per project, on a Mac:
 
 For every release:
 
-1. Raise `CFBundleShortVersionString` in `Resources/Info.plist` on `main`.
-2. Run the **Release** workflow from the Actions tab. It builds, signs and drafts the release.
-3. Edit the notes and publish the draft. Installed copies are offered the update from then on.
+1. Raise `CFBundleShortVersionString` in `Resources/Info.plist` and merge that into `main`. The **Release** workflow then
+   starts by itself, and builds, signs and drafts the release. Merges that leave the version alone draft nothing.
+2. Edit the notes and publish the draft. Installed copies are offered the update from then on.
+
+To build a draft again, delete it and run the workflow from the Actions tab.
 
 `./build.sh release` makes the same zip on a Mac that has the key. If you publish that one yourself, tag the release
 `v<version>` and attach `Tuck-<version>.zip`: the updater looks for exactly those names. The zip kept by the Build
