@@ -18,6 +18,7 @@ final class StatusBarController: NSObject {
     private let scanner = MenuBarScanner()
     private let model = PanelModel()
     private let panel: PanelController
+    private let hotKey = HotKey()
     private let mainItem: NSStatusItem
     private let separator: NSStatusItem
     /// Moves replay mouse events, so they must never interleave.
@@ -61,6 +62,20 @@ final class StatusBarController: NSObject {
             self?.panel.close()
             self?.toggleCollapsed()
         }
+
+        model.shortcut = Settings.shortcut
+        model.onSetShortcut = { [weak self] shortcut in
+            guard let self, self.hotKey.register(shortcut) else { return false }
+            Settings.shortcut = shortcut
+            self.model.shortcut = shortcut
+            return true
+        }
+        // While recording, the current shortcut has to reach the panel instead of toggling it.
+        model.onRecordingChange = { [weak self] recording in
+            self?.hotKey.register(recording ? nil : Settings.shortcut)
+        }
+        hotKey.onPress = { [weak self] in self?.togglePanel() }
+        hotKey.register(Settings.shortcut)
 
         // Status item windows are positioned asynchronously, so collapse once they have settled.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
