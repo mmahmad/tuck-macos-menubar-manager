@@ -25,7 +25,7 @@ Requires macOS 14 or later. Developed and tested on macOS 26.
    ```
 
    or try to open it once, then go to System Settings → Privacy & Security and click **Open Anyway**.
-3. Launch Tuck and grant it **Accessibility** access when prompted (System Settings → Privacy & Security → Accessibility). Tuck appears in the menu bar once access is granted.
+3. Launch Tuck and grant it **Accessibility** access (System Settings → Privacy & Security → Accessibility). Tuck shows a window until it has access, then appears in the menu bar. If Tuck is already switched on there but the window stays, the entry is from an older copy: click **Reset Access and Reopen**.
 
 ### Updates
 
