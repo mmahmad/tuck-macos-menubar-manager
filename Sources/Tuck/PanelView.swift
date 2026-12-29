@@ -7,6 +7,11 @@ final class PanelModel: ObservableObject {
         let id: Int
         let item: MenuBarItem
         let title: String
+        /// On the menu bar to stay, as opposed to hidden or only out while it is in use.
+        let isPinned: Bool
+
+        /// Tuck puts hidden system items straight back while they are kept visible, so unpinning one would do nothing.
+        var canTogglePin: Bool { !(isPinned && item.isApple && Settings.keepSystemItemsVisible) }
     }
 
     struct Section: Identifiable {
@@ -45,6 +50,8 @@ final class PanelModel: ObservableObject {
     var screen: NSScreen?
 
     var onActivate: (MenuBarItem, _ forceClick: Bool) -> Void = { _, _ in }
+    var isPinned: (MenuBarItem) -> Bool = { _ in false }
+    var onSetPinned: (MenuBarItem, Bool) -> Void = { _, _ in }
     var onToggleCollapsed: () -> Void = {}
     /// Returns false if the shortcut could not be registered.
     var onSetShortcut: (Shortcut?) -> Bool = { _ in false }
@@ -72,6 +79,16 @@ final class PanelModel: ObservableObject {
         onActivate(row.item, forceClick)
     }
 
+    func togglePin(_ row: Row) {
+        guard row.canTogglePin else { return }
+        onSetPinned(row.item, !row.isPinned)
+    }
+
+    func togglePinOfSelection() {
+        guard let row = rows.first(where: { $0.id == selection }) else { return }
+        togglePin(row)
+    }
+
     func recordShortcut(from event: NSEvent) {
         guard let shortcut = Shortcut(event: event) else {
             if event.keyCode == 53 {
@@ -95,7 +112,7 @@ final class PanelModel: ObservableObject {
         func rows(_ entries: [(MenuBarItem, String)]) -> [Row] {
             entries.map { entry in
                 defer { nextID += 1 }
-                return Row(id: nextID, item: entry.0, title: entry.1)
+                return Row(id: nextID, item: entry.0, title: entry.1, isPinned: isPinned(entry.0))
             }
         }
 
@@ -220,6 +237,17 @@ struct PanelView: View {
             .frame(width: 18, height: 18)
             Text(row.title).lineLimit(1)
             Spacer(minLength: 0)
+            if row.canTogglePin, selected || row.isPinned {
+                Button { model.togglePin(row) } label: {
+                    Image(systemName: row.isPinned ? "pin.fill" : "pin")
+                        .foregroundStyle(selected ? Color.white : Color.secondary)
+                        .frame(width: 22, height: PanelModel.rowHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(row.isPinned ? "Unpin and hide (⌘P)" : "Pin to the menu bar (⌘P)")
+                .accessibilityLabel(row.isPinned ? "Unpin \(row.title)" : "Pin \(row.title)")
+            }
         }
         .padding(.horizontal, 8)
         .frame(height: PanelModel.rowHeight)

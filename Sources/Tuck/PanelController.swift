@@ -67,6 +67,12 @@ final class PanelController: NSObject, NSWindowDelegate {
                 self.model.recordShortcut(from: event)
                 return nil
             }
+            // By character, because the key that types P depends on the keyboard layout.
+            if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+               event.charactersIgnoringModifiers?.lowercased() == "p" {
+                self.model.togglePinOfSelection()
+                return nil
+            }
             switch event.keyCode {
             case 125: self.model.moveSelection(by: 1)
             case 126: self.model.moveSelection(by: -1)
