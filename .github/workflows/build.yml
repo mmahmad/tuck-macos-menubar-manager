@@ -22,6 +22,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check that this version has release notes
+        run: ./scripts/release-notes.sh "$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)"
+
       - name: Show toolchain
         run: |
           sw_vers
@@ -73,6 +76,11 @@ jobs:
           codesign --display --requirements - --verbose=2 build/Tuck.app
           codesign --verify --strict --verbose=2 build/Tuck.app
           codesign --display --requirements - build/Tuck.app 2>/dev/null | grep -q 'certificate leaf = H'
+          # The Release workflow compares the certificate in this way before it publishes.
+          certificate=$(security find-certificate -c "Tuck Release Signing" -Z | awk '/^SHA-1 hash:/ {print $3}')
+          codesign --verify --strict -R="identifier \"com.mmahmad.tuck\" and certificate leaf = H\"$certificate\"" build/Tuck.app
+          other=0000000000000000000000000000000000000000
+          if codesign --verify --strict -R="identifier \"com.mmahmad.tuck\" and certificate leaf = H\"$other\"" build/Tuck.app; then exit 1; fi
 
       - name: Test installing a signed update
         run: swift test --filter UpdateInstallerTests
