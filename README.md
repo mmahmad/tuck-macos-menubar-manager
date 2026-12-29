@@ -7,6 +7,7 @@ everything in the menu bar.
 - **Hides third-party icons** to the left of a thin divider; system items (Wi-Fi, Sound, Battery, …) stay visible.
 - **Searchable panel** listing every menu bar item, grouped into Hidden, Behind the Notch, Visible and System. Fuzzy search, ↑/↓ to select, Return to open, Esc to close.
 - **Opens hidden items in place**: choosing a hidden item puts just that icon on the menu bar, opens it, and tucks it away again where it was after a configurable delay (30 seconds by default).
+- **Optional keyboard shortcut** that opens and closes the panel from any app.
 - ⌘-drag icons across the divider to choose what is hidden; click the divider to show or hide everything.
 
 Requires macOS 14 or later. Developed and tested on macOS 26.
@@ -48,6 +49,16 @@ in your keychain it is used, which keeps the Accessibility grant valid across re
 ## Settings
 
 In the panel's gear menu: how long an opened item stays on the menu bar, whether system items are kept
-visible, and launch at login.
+visible, launch at login, and the keyboard shortcut.
 
 Launching with `-debug YES` logs what Tuck sees in the menu bar to `~/Library/Logs/Tuck.log`.
+
+### Keyboard shortcut
+
+Choose **Set Keyboard Shortcut…** in the gear menu and type the keys you want; Esc cancels. The same menu
+then lets you change or clear it. The shortcut must include ⌃ or ⌥, or be a function key.
+
+No shortcut is set by default. A system-wide shortcut stops working in every other app while Tuck is
+running, so Tuck leaves the choice to you. It needs no permission beyond the Accessibility access Tuck
+already uses. A combination macOS already uses, such as ⌘Space, cannot be recorded until you turn it off in
+System Settings → Keyboard → Keyboard Shortcuts.

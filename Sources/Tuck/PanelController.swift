@@ -55,12 +55,18 @@ final class PanelController: NSObject, NSWindowDelegate {
         model.presentation += 1
         let width = hosting.fittingSize.width
         let maxX = (screen?.visibleFrame.maxX ?? anchor.maxX) - 8
-        topLeft = CGPoint(x: min(anchor.minX, maxX - width), y: anchor.minY - 4)
+        // The keyboard shortcut also works while the menu bar, and Tuck's icon with it, is hidden above the screen.
+        let top = min(anchor.minY, screen?.frame.maxY ?? anchor.minY)
+        topLeft = CGPoint(x: min(anchor.minX, maxX - width), y: top - 4)
         resize()
         panel.makeKeyAndOrderFront(nil)
 
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window === self.panel else { return event }
+            if self.model.isRecordingShortcut {
+                self.model.recordShortcut(from: event)
+                return nil
+            }
             switch event.keyCode {
             case 125: self.model.moveSelection(by: 1)
             case 126: self.model.moveSelection(by: -1)
@@ -82,6 +88,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         }
         keyMonitor = nil
         clickMonitor = nil
+        model.isRecordingShortcut = false
         panel.orderOut(nil)
     }
 
