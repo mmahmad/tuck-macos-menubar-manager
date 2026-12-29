@@ -134,7 +134,7 @@ final class Updater {
                 throw error
             }
             // The update is in place even if the helper fails to start; then the user has to open Tuck themselves.
-            try? UpdateInstaller.reopenAfterExit(installed, removing: folder)
+            try? Relauncher.reopenAfterExit(installed, removing: folder)
             NSApp.terminate(nil)
         } catch {
             let reason = (error as? UpdateInstaller.Failure)?.errorDescription ?? "The update could not be downloaded"

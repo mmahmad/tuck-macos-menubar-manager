@@ -102,16 +102,4 @@ enum UpdateInstaller {
             throw Failure.notReplaceable
         }
     }
-
-    /// Starts a helper that waits for this process to exit, removes `folder` and opens `app`. Opening it any sooner
-    /// would only bring the running copy forward.
-    static func reopenAfterExit(_ app: URL, removing folder: URL) throws {
-        let shell = Process()
-        shell.executableURL = URL(fileURLWithPath: "/bin/sh")
-        shell.arguments = [
-            "-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; sleep 0.5; rm -rf \"$2\"; open \"$3\"",
-            "sh", String(ProcessInfo.processInfo.processIdentifier), folder.path, app.path,
-        ]
-        try shell.run()
-    }
 }
