@@ -32,9 +32,14 @@ final class MenuBarItem {
 
     static func visibility(of frame: CGRect, on screen: NSScreen?) -> Visibility {
         guard let screen else { return .visible }
-        if frame.minX < screen.frame.minX { return .hidden }
+        return visibility(of: frame, screenFrame: screen.frame, topRightArea: screen.auxiliaryTopRightArea)
+    }
+
+    /// `topRightArea` is the part of the menu bar right of the notch; nil on screens without one.
+    static func visibility(of frame: CGRect, screenFrame: CGRect, topRightArea: CGRect?) -> Visibility {
+        if frame.minX < screenFrame.minX { return .hidden }
         // Overflowing items are parked under the notch instead of being drawn.
-        if let right = screen.auxiliaryTopRightArea, frame.minX < right.minX { return .notch }
+        if let topRightArea, frame.minX < topRightArea.minX { return .notch }
         return .visible
     }
 }
