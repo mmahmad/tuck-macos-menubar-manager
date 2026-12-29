@@ -4,6 +4,8 @@ A small macOS menu bar manager. Tuck hides third-party menu bar icons behind a s
 ones you care about stop disappearing behind the notch, and gives you a searchable list of
 everything in the menu bar.
 
+<img src="docs/panel.png" width="349" alt="Tuck's panel open below the macOS menu bar: a search field above a list of hidden menu bar items such as Amphetamine, Google Chrome and Maccy, with a Show Hidden Items button and a settings gear at the bottom.">
+
 - **Hides third-party icons** to the left of a thin divider; system items (Wi-Fi, Sound, Battery, …) stay visible.
 - **Searchable panel** listing every menu bar item, grouped into Hidden, Behind the Notch, Visible and System. Fuzzy search, ↑/↓ to select, Return to open, Esc to close.
 - **Opens hidden items in place**: choosing a hidden item puts just that icon on the menu bar, opens it, and tucks it away again where it was after a configurable delay (30 seconds by default).
