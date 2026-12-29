@@ -1,8 +1,11 @@
 name: Release
 
 # Builds main, signs it with the release key and drafts a GitHub release for the version in Info.plist.
-# Nobody is offered the update until a person publishes the draft.
+# Starts by itself when a merge raises that version. Nobody is offered the update until a person publishes the draft.
 on:
+  push:
+    branches: [main]
+    paths: [Resources/Info.plist]
   workflow_dispatch:
 
 permissions:
@@ -11,27 +14,52 @@ permissions:
 concurrency: release
 
 jobs:
-  draft:
+  check:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-26-intel
-    timeout-minutes: 30
-    environment: release # Holds the signing key; only main may use it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      is-new: ${{ steps.version.outputs.is-new }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Check that this version is new
+      # Info.plist can change without a new version, and a version is only ever released once.
+      - name: Check whether this version is new
+        id: version
         run: |
-          version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          if gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -qxF "v$version"; then
-            echo "::error::There already is a release or draft for v$version. Raise the version in Resources/Info.plist, or delete the draft."
+          version=$(python3 -c 'import plistlib; print(plistlib.load(open("Resources/Info.plist", "rb"))["CFBundleShortVersionString"])')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          tags=$(gh release list --limit 100 --json tagName --jq '.[].tagName')
+          if ! grep -qxF "v$version" <<< "$tags"; then
+            echo "is-new=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          message="There already is a release or draft for v$version. Raise the version in Resources/Info.plist, or delete the draft."
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "::notice::$message"
+          else
+            echo "::error::$message"
             exit 1
           fi
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+
+  draft:
+    needs: check
+    if: needs.check.outputs.is-new == 'true'
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    environment: release # Holds the signing key; only main may use it.
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Run unit tests
         run: swift test
