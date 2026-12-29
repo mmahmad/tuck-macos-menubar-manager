@@ -7,6 +7,7 @@ everything in the menu bar.
 - **Hides third-party icons** to the left of a thin divider; system items (Wi-Fi, Sound, Battery, …) stay visible.
 - **Searchable panel** listing every menu bar item, grouped into Hidden, Behind the Notch, Visible and System. Fuzzy search, ↑/↓ to select, Return to open, Esc to close.
 - **Opens hidden items in place**: choosing a hidden item puts just that icon on the menu bar, opens it, and tucks it away again where it was after a configurable delay (30 seconds by default).
+- **Updates itself** from GitHub releases with one click.
 - ⌘-drag icons across the divider to choose what is hidden; click the divider to show or hide everything.
 
 Requires macOS 14 or later. Developed and tested on macOS 26.
@@ -25,7 +26,18 @@ Requires macOS 14 or later. Developed and tested on macOS 26.
    or try to open it once, then go to System Settings → Privacy & Security and click **Open Anyway**.
 3. Launch Tuck and grant it **Accessibility** access when prompted (System Settings → Privacy & Security → Accessibility). Tuck appears in the menu bar once access is granted.
 
-Release builds are ad-hoc signed, so macOS asks for Accessibility access again after each update.
+### Updates
+
+Tuck asks GitHub once a day whether there is a newer release. When there is, the panel shows it with an
+**Update** button, which downloads it, replaces the app and reopens it. The gear menu has **Check for
+Updates…** and a switch for the daily check. The request contains nothing about you or your Mac beyond
+what any web request does.
+
+Tuck installs a download only if it is signed with the same certificate as the copy that is running. Because
+the certificate stays the same, macOS should also keep Tuck's Accessibility access across updates.
+
+A copy you built from source is signed differently, so its **Update** button opens the release page instead.
+Versions 0.1.0 and 0.2.0 have no updater: replace them by hand once, and grant Accessibility access again.
 
 ### From source
 
@@ -45,9 +57,21 @@ in your keychain it is used, which keeps the Accessibility grant valid across re
 - **Moving** a single icon across the divider replays a ⌘-drag as synthetic mouse events addressed to the icon's window. This relies on undocumented event fields and could break in a future macOS release; if a move fails, Tuck falls back to revealing the whole hidden section.
 - **Returning** an icon puts it back beside the nearest of its old neighbours that is still hidden, or next to the divider if none is.
 
+- **Updating** checks the download against the running copy's own code-signing requirement, so a release that was not signed with Tuck's key is refused even if it is on the releases page.
+
+## Making a release
+
+1. Once per project, run `./scripts/create-signing-key.sh`. It puts a self-signed certificate named "Tuck Release Signing"
+   in your keychain and writes a password-protected backup. Keep the backup: without that key, installed
+   copies cannot update themselves to anything you publish. The certificate contains no personal details.
+2. Raise `CFBundleShortVersionString` in `Resources/Info.plist`.
+3. Run `./build.sh release` and check that it does not warn about a missing key.
+4. Publish a GitHub release tagged `v<version>` with `build/Tuck-<version>.zip` attached. The names matter: the
+   updater looks for exactly those. Drafts and pre-releases are not offered to users.
+
 ## Settings
 
 In the panel's gear menu: how long an opened item stays on the menu bar, whether system items are kept
-visible, and launch at login.
+visible, launch at login, and update checks.
 
 Launching with `-debug YES` logs what Tuck sees in the menu bar to `~/Library/Logs/Tuck.log`.

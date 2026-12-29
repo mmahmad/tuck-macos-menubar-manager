@@ -49,3 +49,28 @@ jobs:
           name: Tuck
           path: build/Tuck-*.zip
           if-no-files-found: error
+
+      # Last, so that the zip kept above is never signed with this throwaway key.
+      - name: Create a throwaway release key
+        run: |
+          keychain="$RUNNER_TEMP/tuck.keychain-db"
+          security create-keychain -p tuck "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p tuck "$keychain"
+          security list-keychains -d user -s "$keychain"
+          security default-keychain -d user -s "$keychain"
+          TUCK_BACKUP_PASSWORD=throwaway ./scripts/create-signing-key.sh "$RUNNER_TEMP/backup.p12"
+          # Lets codesign use the key without asking.
+          security set-key-partition-list -S apple-tool:,apple: -s -k tuck "$keychain" >/dev/null
+
+      - name: Build a signed release and check its signature
+        run: |
+          ./build.sh release
+          codesign --display --requirements - --verbose=2 build/Tuck.app
+          codesign --verify --strict --verbose=2 build/Tuck.app
+          codesign --display --requirements - build/Tuck.app 2>/dev/null | grep -q 'certificate leaf = H'
+
+      - name: Test installing a signed update
+        run: swift test --filter UpdateInstallerTests
+        env:
+          TUCK_SIGNED_APP: ${{ github.workspace }}/build/Tuck.app

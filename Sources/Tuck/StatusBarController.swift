@@ -18,6 +18,7 @@ final class StatusBarController: NSObject {
     private let scanner = MenuBarScanner()
     private let model = PanelModel()
     private let panel: PanelController
+    private let updater = Updater()
     private let mainItem: NSStatusItem
     private let separator: NSStatusItem
     /// Moves replay mouse events, so they must never interleave.
@@ -64,6 +65,14 @@ final class StatusBarController: NSObject {
             self?.panel.close()
             self?.toggleCollapsed()
         }
+
+        updater.onChange = { [weak self] in self?.model.update = $0 }
+        updater.onReplacing = { [weak self] replacing in
+            if replacing { self?.returnShownItemsNow() } else { self?.isQuitting = false }
+        }
+        model.onCheckForUpdates = { [weak self] in self?.updater.check() }
+        model.onInstallUpdate = { [weak self] in self?.updater.install($0) }
+        updater.start()
 
         // Status item windows are positioned asynchronously, so collapse once they have settled.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -120,6 +129,7 @@ final class StatusBarController: NSObject {
     @objc private func togglePanel() {
         if panel.isVisible { return panel.close() }
         guard let anchor = mainItem.button?.window?.frame else { return }
+        updater.dismissMessage()
         model.screen = screen
         model.items = scanner.items
         panel.show(below: anchor, on: screen)

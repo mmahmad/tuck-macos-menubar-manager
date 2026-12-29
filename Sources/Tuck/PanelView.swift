@@ -23,6 +23,7 @@ final class PanelModel: ObservableObject {
     @Published private(set) var sections: [Section] = []
     @Published var selection = 0
     @Published var collapsed = true
+    @Published var update = Updater.State.idle
     /// Bumped every time the panel is shown, so the search field can grab focus again.
     @Published var presentation = 0
     @Published var query = "" {
@@ -36,6 +37,8 @@ final class PanelModel: ObservableObject {
 
     var onActivate: (MenuBarItem, _ forceClick: Bool) -> Void = { _, _ in }
     var onToggleCollapsed: () -> Void = {}
+    var onCheckForUpdates: () -> Void = {}
+    var onInstallUpdate: (Release) -> Void = { _ in }
 
     var rows: [Row] { sections.flatMap(\.rows) }
 
@@ -102,6 +105,7 @@ struct PanelView: View {
     @FocusState private var searchFocused: Bool
     @AppStorage(Settings.showDurationKey) private var showDuration = Settings.defaultShowDuration
     @AppStorage(Settings.keepSystemItemsVisibleKey) private var keepSystemItemsVisible = true
+    @AppStorage(Settings.checksForUpdatesKey) private var checksForUpdates = true
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
@@ -117,6 +121,10 @@ struct PanelView: View {
             Divider()
             list
             Divider()
+            if model.update != .idle {
+                updateRow
+                Divider()
+            }
             footer
         }
         .frame(width: 300)
@@ -179,6 +187,37 @@ struct PanelView: View {
         .onTapGesture { model.onActivate(row.item, NSEvent.modifierFlags.contains(.option)) }
     }
 
+    private var updateRow: some View {
+        HStack(spacing: 10) {
+            switch model.update {
+            case .idle:
+                EmptyView()
+            case .checking:
+                Text("Checking for updates…").foregroundStyle(.secondary)
+            case .upToDate:
+                Text("Tuck is up to date").foregroundStyle(.secondary)
+            case .available(let release):
+                Text("Tuck \(release.version.description) is out")
+                Spacer(minLength: 0)
+                Button("What’s New") { NSWorkspace.shared.open(release.page) }
+                Button("Update") { model.onInstallUpdate(release) }
+            case .installing(let release):
+                Text("Updating to \(release.version.description)…").foregroundStyle(.secondary)
+            case .failed(let reason, let page):
+                Text(reason).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let page {
+                    Spacer(minLength: 0)
+                    Button("Download") { NSWorkspace.shared.open(page) }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .frame(minHeight: 34)
+    }
+
     private var footer: some View {
         HStack {
             Button(model.collapsed ? "Show Hidden Items" : "Hide Items") { model.onToggleCollapsed() }
@@ -195,6 +234,9 @@ struct PanelView: View {
                 }
                 Toggle("Keep System Items Visible", isOn: $keepSystemItemsVisible)
                 Toggle("Launch at Login", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
+                Divider()
+                Button("Check for Updates…") { model.onCheckForUpdates() }
+                Toggle("Check for Updates Automatically", isOn: $checksForUpdates)
                 Divider()
                 Button("Quit Tuck") { NSApp.terminate(nil) }
             } label: {
