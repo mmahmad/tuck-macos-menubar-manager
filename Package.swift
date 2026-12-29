@@ -5,6 +5,7 @@ let package = Package(
     name: "Tuck",
     platforms: [.macOS(.v14)],
     targets: [
-        .executableTarget(name: "Tuck", path: "Sources/Tuck")
+        .executableTarget(name: "Tuck", path: "Sources/Tuck"),
+        .testTarget(name: "TuckTests", dependencies: ["Tuck"], path: "Tests/TuckTests")
     ]
 )

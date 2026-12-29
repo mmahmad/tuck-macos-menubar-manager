@@ -1,0 +1,50 @@
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Build release zip
+        run: ./build.sh release
+
+      # Checks the app inside the zip, since that is what people download.
+      - name: Check the zipped app is universal and its signature is intact
+        run: |
+          ditto -x -k build/Tuck-*.zip "$RUNNER_TEMP/unzipped"
+          app="$RUNNER_TEMP/unzipped/Tuck.app"
+          lipo -info "$app/Contents/MacOS/Tuck"
+          lipo "$app/Contents/MacOS/Tuck" -verify_arch arm64 x86_64
+          codesign --verify --strict --verbose=2 "$app"
+
+      - name: Keep the zip
+        uses: actions/upload-artifact@v7
+        with:
+          name: Tuck
+          path: build/Tuck-*.zip
+          if-no-files-found: error
