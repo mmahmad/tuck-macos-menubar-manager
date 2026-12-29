@@ -119,8 +119,9 @@ final class UpdateInstallerTests: XCTestCase {
     }
 
     func testRefusesAnUpdateThatOnlyClaimsTheRightRequirement() throws {
+        let genuine = try signedApp()
         var text: CFString?
-        SecRequirementCopyString(try XCTUnwrap(requirement(of: signedApp())), [], &text)
+        SecRequirementCopyString(try XCTUnwrap(requirement(of: genuine)), [], &text)
         let claim = "designated => \(try XCTUnwrap(text as String?))"
         let update = try makeUpdate(version: "99.0", signedWith: "-", requirement: claim)
         assertUnpackFails(update.zip, expecting: "99.0", with: .badSignature)
@@ -138,6 +139,7 @@ final class UpdateInstallerTests: XCTestCase {
     }
 
     func testRefusesAFileThatIsNotAZip() throws {
+        _ = try signedApp() // Skips here; inside an assertion, a skip counts as a failure.
         let file = folder.appendingPathComponent("page.zip")
         try Data("<html></html>".utf8).write(to: file)
         assertUnpackFails(file, expecting: "99.0", with: .unpacking)
