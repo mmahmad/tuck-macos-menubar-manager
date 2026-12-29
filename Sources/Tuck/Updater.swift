@@ -22,7 +22,7 @@ final class Updater {
     private(set) var state = State.idle {
         didSet { if state != oldValue { onChange(state) } }
     }
-    private let current = AppVersion(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+    private let current = AppVersion.running
     private let requirement = UpdateInstaller.requirementForUpdates()
     private let session = URLSession(configuration: .ephemeral)
     private var timer: Timer?

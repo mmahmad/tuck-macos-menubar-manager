@@ -2,6 +2,9 @@ import Foundation
 
 /// A dotted version number such as "0.2.0". Missing parts count as zero, so 1.0 equals 1.0.0.
 struct AppVersion: Comparable, CustomStringConvertible {
+    /// The version of this copy of Tuck. Nil when it runs outside an app bundle.
+    static let running = AppVersion(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+
     private let parts: [Int]
     let description: String
 
