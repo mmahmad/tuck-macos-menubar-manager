@@ -64,13 +64,22 @@ in your keychain it is used, which keeps the Accessibility grant valid across re
 
 ## Making a release
 
-1. Once per project, run `./scripts/create-signing-key.sh`. It puts a self-signed certificate named "Tuck Release Signing"
-   in your keychain and writes a password-protected backup. Keep the backup: without that key, installed
-   copies cannot update themselves to anything you publish. The certificate contains no personal details.
-2. Raise `CFBundleShortVersionString` in `Resources/Info.plist`.
-3. Run `./build.sh release` and check that it does not warn about a missing key.
-4. Publish a GitHub release tagged `v<version>` with `build/Tuck-<version>.zip` attached. The names matter: the
-   updater looks for exactly those. Drafts and pre-releases are not offered to users.
+Once per project, on a Mac:
+
+1. Run `./scripts/create-signing-key.sh`. It puts a self-signed certificate named "Tuck Release Signing" in your
+   keychain and writes a password-protected backup. Keep the backup: without that key, installed copies cannot
+   update themselves to anything you publish. The certificate contains no personal details.
+2. Run `./scripts/upload-signing-key.sh`. It stores the key as a GitHub secret that only workflows on `main` can read.
+
+For every release:
+
+1. Raise `CFBundleShortVersionString` in `Resources/Info.plist` on `main`.
+2. Run the **Release** workflow from the Actions tab. It builds, signs and drafts the release.
+3. Edit the notes and publish the draft. Installed copies are offered the update from then on.
+
+`./build.sh release` makes the same zip on a Mac that has the key. If you publish that one yourself, tag the release
+`v<version>` and attach `Tuck-<version>.zip`: the updater looks for exactly those names. The zip kept by the Build
+workflow is not signed with the key, so installed copies refuse it.
 
 ## Settings
 
