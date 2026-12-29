@@ -65,6 +65,14 @@ enum AX {
         AXValueGetValue(s as! AXValue, .cgSize, &size)
         return CGRect(origin: origin, size: size)
     }
+
+    /// Like `frame(_:)`, but gives up after `timeout` seconds so that a hung app cannot hold up the others.
+    static func frame(_ element: AXUIElement, timeout: Float) -> CGRect? {
+        AXUIElementSetMessagingTimeout(element, timeout)
+        // Zero goes back to the default; pressing the item later should not be cut short.
+        defer { AXUIElementSetMessagingTimeout(element, 0) }
+        return frame(element)
+    }
 }
 
 final class MenuBarScanner {
