@@ -7,6 +7,7 @@ everything in the menu bar.
 - **Hides third-party icons** to the left of a thin divider; system items (Wi-Fi, Sound, Battery, …) stay visible.
 - **Searchable panel** listing every menu bar item, grouped into Hidden, Behind the Notch, Visible and System. Fuzzy search, ↑/↓ to select, Return to open, Esc to close.
 - **Opens hidden items in place**: choosing a hidden item puts just that icon on the menu bar, opens it, and tucks it away again where it was after a configurable delay (30 seconds by default).
+- **Optional keyboard shortcut** that opens and closes the panel from any app.
 - **Updates itself** from GitHub releases with one click.
 - ⌘-drag icons across the divider to choose what is hidden; click the divider to show or hide everything.
 
@@ -59,7 +60,6 @@ in your keychain it is used, which keeps the Accessibility grant valid across re
 - **Listing and opening** items goes through the Accessibility API (`AXExtrasMenuBar` of each running app).
 - **Moving** a single icon across the divider replays a ⌘-drag as synthetic mouse events addressed to the icon's window. This relies on undocumented event fields and could break in a future macOS release; if a move fails, Tuck falls back to revealing the whole hidden section.
 - **Returning** an icon puts it back beside the nearest of its old neighbours that is still hidden, or next to the divider if none is.
-
 - **Updating** checks the download against the running copy's own code-signing requirement, so a release that was not signed with Tuck's key is refused even if it is on the releases page.
 
 ## Making a release
@@ -84,6 +84,16 @@ workflow is not signed with the key, so installed copies refuse it.
 ## Settings
 
 In the panel's gear menu: how long an opened item stays on the menu bar, whether system items are kept
-visible, launch at login, and update checks.
+visible, launch at login, the keyboard shortcut, and update checks.
 
 Launching with `-debug YES` logs what Tuck sees in the menu bar to `~/Library/Logs/Tuck.log`.
+
+### Keyboard shortcut
+
+Choose **Set Keyboard Shortcut…** in the gear menu and type the keys you want; Esc cancels. The same menu
+then lets you change or clear it. The shortcut must include ⌃ or ⌥, or be a function key.
+
+No shortcut is set by default. A system-wide shortcut stops working in every other app while Tuck is
+running, so Tuck leaves the choice to you. It needs no permission beyond the Accessibility access Tuck
+already uses. A combination macOS already uses, such as ⌘Space, cannot be recorded until you turn it off in
+System Settings → Keyboard → Keyboard Shortcuts.

@@ -26,6 +26,15 @@ final class PanelModel: ObservableObject {
     @Published var update = Updater.State.idle
     /// Bumped every time the panel is shown, so the search field can grab focus again.
     @Published var presentation = 0
+    @Published var shortcut: Shortcut?
+    @Published private(set) var recordingPrompt = ""
+    @Published var isRecordingShortcut = false {
+        didSet {
+            guard isRecordingShortcut != oldValue else { return }
+            recordingPrompt = "Type a shortcut"
+            onRecordingChange(isRecordingShortcut)
+        }
+    }
     @Published var query = "" {
         didSet { rebuild() }
     }
@@ -37,6 +46,9 @@ final class PanelModel: ObservableObject {
 
     var onActivate: (MenuBarItem, _ forceClick: Bool) -> Void = { _, _ in }
     var onToggleCollapsed: () -> Void = {}
+    /// Returns false if the shortcut could not be registered.
+    var onSetShortcut: (Shortcut?) -> Bool = { _ in false }
+    var onRecordingChange: (Bool) -> Void = { _ in }
     var onCheckForUpdates: () -> Void = {}
     var onInstallUpdate: (Release) -> Void = { _ in }
 
@@ -57,6 +69,22 @@ final class PanelModel: ObservableObject {
     func activateSelection(forceClick: Bool = false) {
         guard let row = rows.first(where: { $0.id == selection }) else { return }
         onActivate(row.item, forceClick)
+    }
+
+    func recordShortcut(from event: NSEvent) {
+        guard let shortcut = Shortcut(event: event) else {
+            if event.keyCode == 53 {
+                isRecordingShortcut = false
+            } else {
+                recordingPrompt = "Include ⌃ or ⌥"
+            }
+            return
+        }
+        if onSetShortcut(shortcut) {
+            isRecordingShortcut = false
+        } else {
+            recordingPrompt = "\(shortcut.displayString) is not available"
+        }
     }
 
     private func rebuild() {
@@ -110,11 +138,15 @@ struct PanelView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 7) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search menu bar items", text: $model.query)
-                    .textFieldStyle(.plain)
-                    .focused($searchFocused)
+            ZStack {
+                HStack(spacing: 7) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search menu bar items", text: $model.query)
+                        .textFieldStyle(.plain)
+                        .focused($searchFocused)
+                }
+                .opacity(model.isRecordingShortcut ? 0 : 1)
+                if model.isRecordingShortcut { recorder }
             }
             .padding(.horizontal, 12)
             .frame(height: 38)
@@ -130,6 +162,17 @@ struct PanelView: View {
         .frame(width: 300)
         .onAppear { searchFocused = true }
         .onChange(of: model.presentation) { searchFocused = true }
+        .onChange(of: model.isRecordingShortcut) { if !model.isRecordingShortcut { searchFocused = true } }
+    }
+
+    private var recorder: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "keyboard").foregroundStyle(.secondary)
+            Text(model.recordingPrompt).lineLimit(1)
+            Spacer(minLength: 0)
+            Button("Cancel") { model.isRecordingShortcut = false }
+                .buttonStyle(.borderless)
+        }
     }
 
     private var list: some View {
@@ -234,6 +277,13 @@ struct PanelView: View {
                 }
                 Toggle("Keep System Items Visible", isOn: $keepSystemItemsVisible)
                 Toggle("Launch at Login", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
+                Divider()
+                if let shortcut = model.shortcut {
+                    Button("Change Keyboard Shortcut (\(shortcut.displayString))…") { model.isRecordingShortcut = true }
+                    Button("Clear Keyboard Shortcut") { _ = model.onSetShortcut(nil) }
+                } else {
+                    Button("Set Keyboard Shortcut…") { model.isRecordingShortcut = true }
+                }
                 Divider()
                 Button("Check for Updates…") { model.onCheckForUpdates() }
                 Toggle("Check for Updates Automatically", isOn: $checksForUpdates)
