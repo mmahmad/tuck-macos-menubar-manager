@@ -85,6 +85,10 @@ final class StatusBarController: NSObject {
         updater.onReplacing = { [weak self] replacing in
             if replacing { self?.returnShownItemsNow() } else { self?.isQuitting = false }
         }
+        model.onShowAbout = { [weak self] in
+            self?.panel.close()
+            AboutWindow.show()
+        }
         model.onCheckForUpdates = { [weak self] in self?.updater.check() }
         model.onInstallUpdate = { [weak self] in self?.updater.install($0) }
         updater.start()

@@ -49,6 +49,7 @@ final class PanelModel: ObservableObject {
     /// Returns false if the shortcut could not be registered.
     var onSetShortcut: (Shortcut?) -> Bool = { _ in false }
     var onRecordingChange: (Bool) -> Void = { _ in }
+    var onShowAbout: () -> Void = {}
     var onCheckForUpdates: () -> Void = {}
     var onInstallUpdate: (Release) -> Void = { _ in }
 
@@ -285,6 +286,7 @@ struct PanelView: View {
                     Button("Set Keyboard Shortcut…") { model.isRecordingShortcut = true }
                 }
                 Divider()
+                Button(["About Tuck", AppVersion.running?.description].compactMap { $0 }.joined(separator: " ")) { model.onShowAbout() }
                 Button("Check for Updates…") { model.onCheckForUpdates() }
                 Toggle("Check for Updates Automatically", isOn: $checksForUpdates)
                 Divider()

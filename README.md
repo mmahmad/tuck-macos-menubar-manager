@@ -88,7 +88,7 @@ workflow is not signed with the key, so installed copies refuse it.
 ## Settings
 
 In the panel's gear menu: how long an opened item stays on the menu bar, whether system items are kept
-visible, launch at login, the keyboard shortcut, and update checks.
+visible, launch at login, the keyboard shortcut, and update checks. **About Tuck** there names the version you are running.
 
 Launching with `-debug YES` logs what Tuck sees in the menu bar to `~/Library/Logs/Tuck.log`.
 
