@@ -6,7 +6,7 @@ everything in the menu bar.
 
 - **Hides third-party icons** to the left of a thin divider; system items (Wi-Fi, Sound, Battery, …) stay visible.
 - **Searchable panel** listing every menu bar item, grouped into Hidden, Behind the Notch, Visible and System. Fuzzy search, ↑/↓ to select, Return to open, Esc to close.
-- **Opens hidden items in place**: choosing a hidden item puts just that icon on the menu bar, opens it, and tucks it away again after a configurable delay (30 seconds by default).
+- **Opens hidden items in place**: choosing a hidden item puts just that icon on the menu bar, opens it, and tucks it away again where it was after a configurable delay (30 seconds by default).
 - ⌘-drag icons across the divider to choose what is hidden; click the divider to show or hide everything.
 
 Requires macOS 14 or later. Developed and tested on macOS 26.
@@ -43,6 +43,7 @@ in your keychain it is used, which keeps the Accessibility grant valid across re
 - **Hiding** uses the same trick as Hidden Bar: the divider is a status item that grows to 10,000 points wide, pushing everything on its left off screen.
 - **Listing and opening** items goes through the Accessibility API (`AXExtrasMenuBar` of each running app).
 - **Moving** a single icon across the divider replays a ⌘-drag as synthetic mouse events addressed to the icon's window. This relies on undocumented event fields and could break in a future macOS release; if a move fails, Tuck falls back to revealing the whole hidden section.
+- **Returning** an icon puts it back beside the nearest of its old neighbours that is still hidden, or next to the divider if none is.
 
 ## Settings
 
