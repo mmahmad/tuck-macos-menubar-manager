@@ -46,6 +46,15 @@ final class UpdateInstallerTests: XCTestCase {
         XCTAssertEqual(try contents(of: installed), "old")
     }
 
+    func testCannotReplaceAnAppInAReadOnlyFolder() throws {
+        let installed = try makeFolder("Applications/Tuck.app", containing: "old")
+        let parent = installed.deletingLastPathComponent()
+        XCTAssertTrue(UpdateInstaller.canReplace(installed))
+        try files.setAttributes([.posixPermissions: 0o555], ofItemAtPath: parent.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: parent.path) }
+        XCTAssertFalse(UpdateInstaller.canReplace(installed))
+    }
+
     // MARK: - Checking signatures
 
     private func signedApp() throws -> URL {

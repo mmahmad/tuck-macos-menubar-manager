@@ -80,6 +80,11 @@ enum UpdateInstaller {
               SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess else { throw Failure.badSignature }
     }
 
+    /// Moving the app away takes write access to both the app and the folder it is in.
+    static func canReplace(_ installed: URL) -> Bool {
+        [installed, installed.deletingLastPathComponent()].allSatisfy { FileManager.default.isWritableFile(atPath: $0.path) }
+    }
+
     /// Puts `new` in the place of `installed`, or leaves `installed` as it was. The old copy ends up in `folder`,
     /// which must be on the same disk so that each step is a rename.
     static func replace(_ installed: URL, with new: URL, keepingOldIn folder: URL) throws {

@@ -37,6 +37,9 @@ Tuck installs a download only if it is signed with the same certificate as the c
 the certificate stays the same, macOS should also keep Tuck's Accessibility access across updates.
 
 A copy you built from source is signed differently, so its **Update** button opens the release page instead.
+Tuck can also only replace itself where your account may change it. If an administrator installed it for a
+standard account, it says so and links to the download.
+
 Versions 0.1.0 and 0.2.0 have no updater: replace them by hand once, and grant Accessibility access again.
 
 ### From source

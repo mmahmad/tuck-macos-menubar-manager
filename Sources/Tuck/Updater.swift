@@ -85,6 +85,11 @@ final class Updater {
             NSWorkspace.shared.open(release.page)
             return
         }
+        // Such as a copy that an administrator installed for a standard account.
+        guard UpdateInstaller.canReplace(Bundle.main.bundleURL) else {
+            state = .failed(UpdateInstaller.Failure.notReplaceable.localizedDescription, page: release.page)
+            return
+        }
         state = .installing(release)
         session.downloadTask(with: release.zip) { file, response, _ in
             // The file is deleted when this handler returns, so unpack it here. This is not the main thread.
