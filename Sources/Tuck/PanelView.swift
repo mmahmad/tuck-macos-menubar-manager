@@ -7,6 +7,11 @@ final class PanelModel: ObservableObject {
         let id: Int
         let item: MenuBarItem
         let title: String
+        /// On the menu bar to stay, as opposed to hidden or only out while it is in use.
+        let isPinned: Bool
+
+        /// Tuck puts hidden system items straight back while they are kept visible, so unpinning one would do nothing.
+        var canTogglePin: Bool { !(isPinned && item.isApple && Settings.keepSystemItemsVisible) }
     }
 
     struct Section: Identifiable {
@@ -45,6 +50,8 @@ final class PanelModel: ObservableObject {
     var screen: NSScreen?
 
     var onActivate: (MenuBarItem, _ forceClick: Bool) -> Void = { _, _ in }
+    var isPinned: (MenuBarItem) -> Bool = { _ in false }
+    var onSetPinned: (MenuBarItem, Bool) -> Void = { _, _ in }
     var onToggleCollapsed: () -> Void = {}
     /// Returns false if the shortcut could not be registered.
     var onSetShortcut: (Shortcut?) -> Bool = { _ in false }
@@ -75,6 +82,16 @@ final class PanelModel: ObservableObject {
         onActivate(row.item, forceClick)
     }
 
+    func togglePin(_ row: Row) {
+        guard row.canTogglePin else { return }
+        onSetPinned(row.item, !row.isPinned)
+    }
+
+    func togglePinOfSelection() {
+        guard let row = rows.first(where: { $0.id == selection }) else { return }
+        togglePin(row)
+    }
+
     func recordShortcut(from event: NSEvent) {
         guard let shortcut = Shortcut(event: event) else {
             if event.keyCode == 53 {
@@ -98,7 +115,7 @@ final class PanelModel: ObservableObject {
         func rows(_ entries: [(MenuBarItem, String)]) -> [Row] {
             entries.map { entry in
                 defer { nextID += 1 }
-                return Row(id: nextID, item: entry.0, title: entry.1)
+                return Row(id: nextID, item: entry.0, title: entry.1, isPinned: isPinned(entry.0))
             }
         }
 
@@ -212,26 +229,46 @@ struct PanelView: View {
 
     private func rowView(_ row: PanelModel.Row) -> some View {
         let selected = row.id == model.selection
-        return HStack(spacing: 8) {
-            Group {
-                if let icon = row.item.icon {
-                    Image(nsImage: icon).resizable()
-                } else {
-                    Image(systemName: "app.dashed").resizable()
+        // The tap area and the pin button sit side by side, so that a click on the pin can never also open the item.
+        return HStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Group {
+                    if let icon = row.item.icon {
+                        Image(nsImage: icon).resizable()
+                    } else {
+                        Image(systemName: "app.dashed").resizable()
+                    }
                 }
+                .frame(width: 18, height: 18)
+                Text(row.title).lineLimit(1)
+                Spacer(minLength: 0)
             }
-            .frame(width: 18, height: 18)
-            Text(row.title).lineLimit(1)
-            Spacer(minLength: 0)
+            .padding(.horizontal, 14)
+            .frame(height: PanelModel.rowHeight)
+            .contentShape(Rectangle())
+            .onTapGesture { model.onActivate(row.item, NSEvent.modifierFlags.contains(.option)) }
+            if row.canTogglePin, selected || row.isPinned { pinButton(row, selected: selected) }
         }
-        .padding(.horizontal, 8)
-        .frame(height: PanelModel.rowHeight)
         .foregroundStyle(selected ? Color.white : Color.primary)
-        .background(selected ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-        .padding(.horizontal, 6)
-        .contentShape(Rectangle())
+        .background {
+            RoundedRectangle(cornerRadius: 6)
+                .fill(selected ? Color.accentColor : Color.clear)
+                .padding(.horizontal, 6)
+        }
         .onHover { if $0 { model.selection = row.id } }
-        .onTapGesture { model.onActivate(row.item, NSEvent.modifierFlags.contains(.option)) }
+    }
+
+    private func pinButton(_ row: PanelModel.Row, selected: Bool) -> some View {
+        Button { model.togglePin(row) } label: {
+            Image(systemName: row.isPinned ? "pin.fill" : "pin")
+                .foregroundStyle(selected ? Color.white : Color.secondary)
+                .frame(width: 22, height: PanelModel.rowHeight)
+                .padding(.trailing, 14)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(row.isPinned ? "Unpin and hide (⌘P)" : "Pin to the menu bar (⌘P)")
+        .accessibilityLabel(row.isPinned ? "Unpin \(row.title)" : "Pin \(row.title)")
     }
 
     private var updateRow: some View {

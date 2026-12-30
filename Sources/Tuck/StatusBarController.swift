@@ -62,6 +62,11 @@ final class StatusBarController: NSObject {
             self?.panel.close()
             self?.open(item, forceClick: forceClick)
         }
+        model.isPinned = { [weak self] in self?.isPinned($0) ?? false }
+        model.onSetPinned = { [weak self] item, pinned in
+            self?.panel.close()
+            self?.setPinned(item, pinned)
+        }
         model.onToggleCollapsed = { [weak self] in
             self?.panel.close()
             self?.toggleCollapsed()
@@ -209,12 +214,13 @@ final class StatusBarController: NSObject {
     }
 
     /// Moves an item across the separator and confirms it arrived. On its way back it goes beside its old neighbours.
+    /// With `crossing`, an item that is on screen only because the hidden section is showing does not count as arrived.
     /// Must run on `moveQueue`, or on the main thread once that queue has stopped.
-    private func relocate(_ element: AXUIElement, toVisibleSide: Bool) -> Bool {
+    private func relocate(_ element: AXUIElement, toVisibleSide: Bool, crossing: Bool = false) -> Bool {
         func arrived() -> (done: Bool, frame: CGRect, bar: BarFrames)? {
             guard let frame = AX.frame(element), let bar = barFrames() else { return nil }
             let done = toVisibleSide
-                ? MenuBarItem.visibility(of: frame, on: bar.screen) == .visible
+                ? MenuBarItem.visibility(of: frame, on: bar.screen) == .visible && (!crossing || frame.midX > bar.separator.minX)
                 : frame.midX < bar.separator.minX
             return (done, frame, bar)
         }
@@ -318,6 +324,13 @@ final class StatusBarController: NSObject {
         shownItems.append(ShownItem(element: element, pid: item.pid, timer: timer))
     }
 
+    /// Lets an item that is out on loan stay out.
+    private func cancelReturn(of element: AXUIElement) {
+        shownItems.filter { CFEqual($0.element, element) }.forEach { $0.timer?.invalidate() }
+        shownItems.removeAll { CFEqual($0.element, element) }
+        forgetHome(of: element)
+    }
+
     private func returnItem(_ element: AXUIElement) {
         guard let index = shownItems.firstIndex(where: { CFEqual($0.element, element) }) else { return }
         // Pulling the icon away from under an open menu or popover would be rude; check back shortly.
@@ -335,6 +348,34 @@ final class StatusBarController: NSObject {
             DispatchQueue.main.sync { if !self.isQuitting { self.forgetHome(of: element) } }
         }
     }
+
+    // MARK: - Pinning
+
+    /// An item is pinned when it is right of the separator to stay. Nothing is stored: macOS remembers where each icon
+    /// is, so this also holds after a restart and for icons that the user ⌘-dragged across by hand.
+    private func isPinned(_ item: MenuBarItem) -> Bool {
+        // One that is behind the notch can still be pinned, which moves it next to Tuck where there is room.
+        guard let bar = barFrames(), item.frame.midX > bar.separator.minX,
+              item.visibility(on: bar.screen) == .visible else { return false }
+        return !homes.contains { CFEqual($0.item, item.element) }
+    }
+
+    private func setPinned(_ item: MenuBarItem, _ pinned: Bool) {
+        let element = item.element
+        cancelReturn(of: element)
+        moveQueue.async {
+            let moved = self.relocate(element, toVisibleSide: pinned, crossing: true)
+            DispatchQueue.main.async {
+                guard !self.isQuitting else { return }
+                // If the item was still being opened when it was pinned, its return was scheduled only just now.
+                self.cancelReturn(of: element)
+                if !moved { NSSound.beep() }
+                self.rescan(rescuingSystemItems: false)
+            }
+        }
+    }
+
+    // MARK: - Quitting
 
     /// Puts every item that is out on loan back before Tuck quits, so nothing is left stranded.
     func returnShownItemsNow() {

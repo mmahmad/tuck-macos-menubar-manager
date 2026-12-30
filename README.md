@@ -9,6 +9,7 @@ everything in the menu bar.
 - **Hides third-party icons** to the left of a thin divider; system items (Wi-Fi, Sound, Battery, …) stay visible.
 - **Searchable panel** listing every menu bar item, grouped into Hidden, Behind the Notch, Visible and System. Fuzzy search, ↑/↓ to select, Return to open, Esc to close.
 - **Opens hidden items in place**: choosing a hidden item puts just that icon on the menu bar, opens it, and tucks it away again where it was after a configurable delay (30 seconds by default).
+- **Pin an item** to keep it on the menu bar: click the pin beside it in the panel, or select it and press ⌘P. Do the same again to unpin and hide it.
 - **Optional keyboard shortcut** that opens and closes the panel from any app.
 - **Updates itself** from GitHub releases with one click, and can go back to the previous version.
 - ⌘-drag icons across the divider to choose what is hidden; click the divider to show or hide everything.
@@ -72,6 +73,7 @@ in your keychain it is used, which keeps the Accessibility grant valid across re
 - **Listing and opening** items goes through the Accessibility API (`AXExtrasMenuBar` of each running app).
 - **Moving** a single icon across the divider replays a ⌘-drag as synthetic mouse events addressed to the icon's window. This relies on undocumented event fields and could break in a future macOS release; if a move fails, Tuck falls back to revealing the whole hidden section.
 - **Returning** an icon puts it back beside the nearest of its old neighbours that is still hidden, or next to the divider if none is.
+- **Pinning** moves the icon to the right of the divider and leaves it there, exactly as if you had ⌘-dragged it. Tuck keeps no list of pins: macOS remembers each icon's place, and an icon you drag back by hand is simply no longer pinned. An unpinned icon goes next to the divider.
 - **Updating** checks the download against the running copy's own code-signing requirement, so a release that was not signed with Tuck's key is refused even if it is on the releases page.
 
 ## Making a release
