@@ -1,7 +1,7 @@
 name: Release
 
-# Builds main, signs it with the release key and drafts a GitHub release for the version in Info.plist.
-# Starts by itself when a merge raises that version. Nobody is offered the update until a person publishes the draft.
+# Builds main, signs it with the release key and publishes a GitHub release for the version in Info.plist.
+# Starts by itself when a merge raises that version. From then on, installed copies are offered the update.
 on:
   push:
     branches: [main]
@@ -48,7 +48,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
-  draft:
+      - name: Check that it has release notes
+        if: steps.version.outputs.is-new == 'true'
+        run: ./scripts/release-notes.sh "${{ steps.version.outputs.version }}"
+
+  publish:
     needs: check
     if: needs.check.outputs.is-new == 'true'
     runs-on: macos-26-intel
@@ -56,6 +60,8 @@ jobs:
     environment: release # Holds the signing key; only main may use it.
     env:
       VERSION: ${{ needs.check.outputs.version }}
+      # SHA-1 of the release certificate. Installed copies refuse an update signed with any other.
+      CERTIFICATE: 9b566e3221157e968cf69c160d54a66543854629
     steps:
       - uses: actions/checkout@v7
         with:
@@ -79,12 +85,19 @@ jobs:
           app="$RUNNER_TEMP/unzipped/Tuck.app"
           lipo "$app/Contents/MacOS/Tuck" -verify_arch arm64 x86_64
           codesign --verify --strict --verbose=2 "$app"
-          codesign --display --verbose=2 "$app" 2>&1 | grep -x "Authority=Tuck Release Signing"
+          codesign --verify --strict -R="identifier \"com.mmahmad.tuck\" and certificate leaf = H\"$CERTIFICATE\"" "$app"
+          test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")" = "$VERSION"
 
-      - name: Draft the release
-        run: >
-          gh release create "v$VERSION" "build/Tuck-$VERSION.zip" --draft --title "Tuck $VERSION"
-          --generate-notes --target "$GITHUB_SHA"
+      # Published only once the upload has been checked. If a step fails before that, the draft stays for a person.
+      - name: Publish the release
+        run: |
+          zip="Tuck-$VERSION.zip"
+          ./scripts/release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" "build/$zip" --draft --title "Tuck $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA"
+          gh release download "v$VERSION" --pattern "$zip" --dir "$RUNNER_TEMP/uploaded"
+          cmp "build/$zip" "$RUNNER_TEMP/uploaded/$zip"
+          gh release edit "v$VERSION" --draft=false --latest
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

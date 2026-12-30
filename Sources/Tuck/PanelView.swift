@@ -59,6 +59,9 @@ final class PanelModel: ObservableObject {
     var onShowAbout: () -> Void = {}
     var onCheckForUpdates: () -> Void = {}
     var onInstallUpdate: (Release) -> Void = { _ in }
+    var onRollBack: (Release) -> Void = { _ in }
+    var onFindPrevious: () -> Void = {}
+    var onDismissUpdateMessage: () -> Void = {}
 
     var rows: [Row] { sections.flatMap(\.rows) }
 
@@ -282,8 +285,19 @@ struct PanelView: View {
                 Spacer(minLength: 0)
                 Button("What’s New") { NSWorkspace.shared.open(release.page) }
                 Button("Update") { model.onInstallUpdate(release) }
-            case .installing(let release):
-                Text("Updating to \(release.version.description)…").foregroundStyle(.secondary)
+            case .left(let release):
+                Text("You rolled back from \(release.version.description)").foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Button("Update") { model.onInstallUpdate(release) }
+            case .findingPrevious:
+                Text("Looking for the previous version…").foregroundStyle(.secondary)
+            case .previous(let release):
+                Text("Go back to \(release.version.description)?")
+                Spacer(minLength: 0)
+                Button("Cancel") { model.onDismissUpdateMessage() }
+                Button("Roll Back") { model.onRollBack(release) }
+            case .installing(let release, let isRollback):
+                Text("\(isRollback ? "Going back" : "Updating") to \(release.version.description)…").foregroundStyle(.secondary)
             case .failed(let reason, let page):
                 Text(reason).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if let page {
@@ -326,6 +340,7 @@ struct PanelView: View {
                 Button(["About Tuck", AppVersion.running?.description].compactMap { $0 }.joined(separator: " ")) { model.onShowAbout() }
                 Button("Check for Updates…") { model.onCheckForUpdates() }
                 Toggle("Check for Updates Automatically", isOn: $checksForUpdates)
+                Button("Roll Back to Previous Version…") { model.onFindPrevious() }
                 Divider()
                 Button("Quit Tuck") { NSApp.terminate(nil) }
             } label: {
