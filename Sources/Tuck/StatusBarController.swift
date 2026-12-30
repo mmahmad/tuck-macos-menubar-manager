@@ -90,7 +90,10 @@ final class StatusBarController: NSObject {
             AboutWindow.show()
         }
         model.onCheckForUpdates = { [weak self] in self?.updater.check() }
-        model.onInstallUpdate = { [weak self] in self?.updater.install($0) }
+        model.onInstallUpdate = { [weak self] in self?.updater.installLatest(offered: $0) }
+        model.onRollBack = { [weak self] in self?.updater.rollBack(to: $0) }
+        model.onFindPrevious = { [weak self] in self?.updater.findPrevious() }
+        model.onDismissUpdateMessage = { [weak self] in self?.updater.dismissMessage() }
         updater.start()
 
         // Status item windows are positioned asynchronously, so collapse once they have settled.

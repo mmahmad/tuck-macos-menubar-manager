@@ -147,6 +147,11 @@ final class UpdateInstallerTests: XCTestCase {
         assertUnpackFails(update.zip, expecting: "99.0", with: .wrongVersion)
     }
 
+    func testAcceptsAnOldVersionThatWasAskedFor() throws {
+        let update = try makeUpdate(version: "0.0.1", signedWith: UpdateInstaller.certificateName)
+        _ = try unpack(update.zip, expecting: "0.0.1")
+    }
+
     func testRefusesAFileThatIsNotAZip() throws {
         _ = try signedApp() // Skips here; inside an assertion, a skip counts as a failure.
         let file = folder.appendingPathComponent("page.zip")
