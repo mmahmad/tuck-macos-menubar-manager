@@ -10,7 +10,7 @@ everything in the menu bar.
 - **Searchable panel** listing every menu bar item, grouped into Hidden, Behind the Notch, Visible and System. Fuzzy search, ↑/↓ to select, Return to open, Esc to close.
 - **Opens hidden items in place**: choosing a hidden item puts just that icon on the menu bar, opens it, and tucks it away again where it was after a configurable delay (30 seconds by default).
 - **Optional keyboard shortcut** that opens and closes the panel from any app.
-- **Updates itself** from GitHub releases with one click.
+- **Updates itself** from GitHub releases with one click, and can go back to the previous version.
 - ⌘-drag icons across the divider to choose what is hidden; click the divider to show or hide everything.
 
 Requires macOS 14 or later. Developed and tested on macOS 26.
@@ -32,7 +32,7 @@ Requires macOS 14 or later. Developed and tested on macOS 26.
 ### Updates
 
 Tuck asks GitHub once a day whether there is a newer release. When there is, the panel shows it with an
-**Update** button, which downloads it, replaces the app and reopens it. The gear menu has **Check for
+**Update** button, which downloads the latest release, replaces the app and reopens it. The gear menu has **Check for
 Updates…** and a switch for the daily check. The request contains nothing about you or your Mac beyond
 what any web request does.
 
@@ -44,6 +44,16 @@ Tuck can also only replace itself where your account may change it. If an admini
 standard account, it says so and links to the download.
 
 Versions 0.1.0 and 0.2.0 have no updater: replace them by hand once, and grant Accessibility access again.
+
+### Going back to the previous version
+
+If an update causes trouble, choose **Roll Back to Previous Version…** in the gear menu. Tuck looks up the newest
+release older than the one you are running, asks you to confirm, and then downloads, checks and installs it the same
+way as an update. This also works if the release you are running has been removed from GitHub. Your settings stay.
+
+Tuck does not offer the version you left again, only newer ones. If you want it back after all, choose **Check for
+Updates…**. Versions before 0.5.0 don't know about this, so after going back to one of those, Tuck does offer the
+version you left. Versions before 0.3.0 cannot be rolled back to, because they are not signed with Tuck's key.
 
 ### From source
 
@@ -73,13 +83,15 @@ Once per project, on a Mac:
    update themselves to anything you publish. The certificate contains no personal details.
 2. Run `./scripts/upload-signing-key.sh`. It stores the key as a GitHub secret that only workflows on `main` can read.
 
-For every release:
+For every release, raise `CFBundleShortVersionString` in `Resources/Info.plist`, describe what is new under that version
+in `CHANGELOG.md`, and merge both into `main`. **That publishes it**: the **Release** workflow builds, tests, signs and
+checks the app, then publishes a release with those notes, and installed copies are offered the update. Merges that
+leave the version alone publish nothing, and a version that already has a release or draft is never touched.
 
-1. Raise `CFBundleShortVersionString` in `Resources/Info.plist` and merge that into `main`. The **Release** workflow then
-   starts by itself, and builds, signs and drafts the release. Merges that leave the version alone draft nothing.
-2. Edit the notes and publish the draft. Installed copies are offered the update from then on.
+If the workflow fails before publishing, installed copies notice nothing. Delete the draft if it left one, and run the
+workflow again from the Actions tab.
 
-To build a draft again, delete it and run the workflow from the Actions tab.
+If you ever replace the signing key, also change `CERTIFICATE` in `.github/workflows/release.yml`.
 
 `./build.sh release` makes the same zip on a Mac that has the key. If you publish that one yourself, tag the release
 `v<version>` and attach `Tuck-<version>.zip`: the updater looks for exactly those names. The zip kept by the Build
@@ -88,7 +100,7 @@ workflow is not signed with the key, so installed copies refuse it.
 ## Settings
 
 In the panel's gear menu: how long an opened item stays on the menu bar, whether system items are kept
-visible, launch at login, the keyboard shortcut, and update checks. **About Tuck** there names the version you are running.
+visible, launch at login, the keyboard shortcut, update checks, and going back to the previous version. **About Tuck** there names the version you are running.
 
 Launching with `-debug YES` logs what Tuck sees in the menu bar to `~/Library/Logs/Tuck.log`.
 
