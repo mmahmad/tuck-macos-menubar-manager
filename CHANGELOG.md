@@ -5,7 +5,7 @@ every change that raises the version needs one. Keep each item on one line: GitH
 
 Changes that are not released yet go under **Unreleased**. Cutting a release renames that heading to the new version.
 
-## Unreleased
+## 0.5.0
 
 - Pin an item to keep it on the menu bar: click the pin beside it in the panel, or select it and press ⌘P. Do the same again to unpin and hide it.
 - New **Roll Back to Previous Version…** in the gear menu, for when an update causes trouble. Tuck does not offer the version you left again, only newer ones.
