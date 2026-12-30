@@ -27,9 +27,14 @@ file has only what is easy to get wrong.
   that raises `CFBundleShortVersionString` and `CFBundleVersion` in `Resources/Info.plist`, and renames `## Unreleased`
   to `## <version>`. Merging it publishes to every installed copy with no further step, so say that in the pull request.
   "Making a release" in `README.md` has the details.
-- Installed copies accept an update only if it has the same bundle identifier and is signed with the same certificate,
-  "Tuck Release Signing". Changing either one, or losing the key, cuts every installed copy off from updates.
-- The updater ignores a release unless the attached file is named exactly `Tuck-<version>.zip`.
+- Every release has two zips of the same app. `Tuck-<version>.zip` is signed with "Tuck Release Signing", for copies
+  installed from 0.5.0 or earlier. `Tuck-<version>-notarized.zip` is signed with a Developer ID, for new users. `Edition`
+  in `Release.swift` picks the one that matches the running copy.
+- Installed copies accept an update only if it has the same bundle identifier and the same signer: that exact certificate
+  for the first kind, the same Apple developer team for the second. So keep making both zips, under exactly those names.
+  Dropping one, or losing the "Tuck Release Signing" key, cuts the copies of that kind off from updates.
+- `rehearse=true` on the Release workflow signs and notarizes without publishing. Use it after changing that workflow or
+  `build.sh`, because the Build workflow has no Developer ID and tests nothing about notarization.
 - Never publish the zip from the Build workflow, or one signed with an Apple Development certificate. Installed copies
   refuse the first, and the second makes a developer's name and email public.
 - Never commit a key or its backup (`*.p12`).

@@ -20,15 +20,13 @@ Requires macOS 14 or later. Developed and tested on macOS 26.
 
 ### From a release
 
-1. Download `Tuck-<version>.zip` from [Releases](../../releases), unzip it, and move `Tuck.app` to `/Applications`.
-2. The app is not notarized, so macOS will refuse to open it the first time. Either clear the quarantine flag:
+1. Download `Tuck-<version>-notarized.zip` from [Releases](../../releases), unzip it, and move `Tuck.app` to
+   `/Applications`. The other zip there is only for Tuck's own updater.
+2. Launch Tuck and grant it **Accessibility** access (System Settings → Privacy & Security → Accessibility). Tuck shows a window until it has access, then appears in the menu bar. If Tuck is already switched on there but the window stays, the entry is from an older copy: click **Reset Access and Reopen**.
 
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/Tuck.app
-   ```
-
-   or try to open it once, then go to System Settings → Privacy & Security and click **Open Anyway**.
-3. Launch Tuck and grant it **Accessibility** access (System Settings → Privacy & Security → Accessibility). Tuck shows a window until it has access, then appears in the menu bar. If Tuck is already switched on there but the window stays, the entry is from an older copy: click **Reset Access and Reopen**.
+Releases up to 0.5.0 have only one zip and are not notarized, so macOS refuses to open them the first time. For those,
+run `xattr -dr com.apple.quarantine /Applications/Tuck.app`, or try to open Tuck once and then click **Open Anyway** in
+System Settings → Privacy & Security.
 
 ### Updates
 
@@ -37,8 +35,13 @@ Tuck asks GitHub once a day whether there is a newer release. When there is, the
 Updates…** and a switch for the daily check. The request contains nothing about you or your Mac beyond
 what any web request does.
 
-Tuck installs a download only if it is signed with the same certificate as the copy that is running. Because
-the certificate stays the same, macOS should also keep Tuck's Accessibility access across updates.
+Tuck installs a download only if it is signed by the same signer as the copy that is running. Because the
+signer stays the same, macOS should also keep Tuck's Accessibility access across updates.
+
+That is why each release has two downloads of the same app. Copies installed from 0.5.0 or earlier are signed with
+Tuck's own key and keep updating to `Tuck-<version>.zip`, which is signed with it too. Copies that started out
+notarized update to the notarized one. Nobody needs to switch. If you do, by replacing the app by hand, macOS treats it
+as a different app and you have to grant Accessibility access again.
 
 A copy you built from source is signed differently, so its **Update** button opens the release page instead.
 Tuck can also only replace itself where your account may change it. If an administrator installed it for a
@@ -54,7 +57,8 @@ way as an update. This also works if the release you are running has been remove
 
 Tuck does not offer the version you left again, only newer ones. If you want it back after all, choose **Check for
 Updates…**. Versions before 0.5.0 don't know about this, so after going back to one of those, Tuck does offer the
-version you left. Versions before 0.3.0 cannot be rolled back to, because they are not signed with Tuck's key.
+version you left. Versions before 0.3.0 cannot be rolled back to, because they are not signed with Tuck's key. A notarized
+copy can only go back to releases that have a notarized download.
 
 ### From source
 
@@ -74,7 +78,7 @@ in your keychain it is used, which keeps the Accessibility grant valid across re
 - **Moving** a single icon across the divider replays a ⌘-drag as synthetic mouse events addressed to the icon's window. This relies on undocumented event fields and could break in a future macOS release; if a move fails, Tuck falls back to revealing the whole hidden section.
 - **Returning** an icon puts it back beside the nearest of its old neighbours that is still hidden, or next to the divider if none is.
 - **Pinning** moves the icon to the right of the divider and leaves it there, exactly as if you had ⌘-dragged it. Tuck keeps no list of pins: macOS remembers each icon's place, and an icon you drag back by hand is simply no longer pinned. An unpinned icon goes next to the divider.
-- **Updating** checks the download against the running copy's own code-signing requirement, so a release that was not signed with Tuck's key is refused even if it is on the releases page.
+- **Updating** checks the download against the running copy's own code-signing requirement, so a release that was not signed by the same signer is refused even if it is on the releases page.
 
 ## Making a release
 
@@ -84,23 +88,31 @@ Once per project, on a Mac:
    keychain and writes a password-protected backup. Keep the backup: without that key, installed copies cannot
    update themselves to anything you publish. The certificate contains no personal details.
 2. Run `./scripts/upload-signing-key.sh`. It stores the key as a GitHub secret that only workflows on `main` can read.
+3. Run `./scripts/setup-notarization.sh`. It needs a paid Apple Developer Program membership, and walks you through making
+   a Developer ID certificate and a notary key and storing them the same way. Every notarized download contains the name
+   on that membership.
+4. Run `gh workflow run release.yml --ref main -f rehearse=true`. This does everything a release does except publishing
+   it, and shows whether the keys work.
 
 Most changes are merged without a release. They leave the version alone and describe what is new under `## Unreleased` in
 `CHANGELOG.md`.
 
 To release what has been merged, raise `CFBundleShortVersionString` and `CFBundleVersion` in `Resources/Info.plist`,
 rename `## Unreleased` to `## <version>`, and merge both into `main`. **That publishes it**: the **Release** workflow
-builds, tests, signs and checks the app, then publishes a release with those notes, and installed copies are offered the
-update. Merges that leave the version alone publish nothing, and a version that already has a release or draft is never
-touched.
+builds, tests, signs, notarizes and checks the app, then publishes a release with those notes, and installed copies are
+offered the update. Merges that leave the version alone publish nothing, and a version that already has a release or
+draft is never touched.
 
 If the workflow fails before publishing, installed copies notice nothing. Delete the draft if it left one, and run the
 workflow again from the Actions tab.
 
-If you ever replace the signing key, also change `CERTIFICATE` in `.github/workflows/release.yml`.
+The Developer ID certificate can be replaced, for example when it expires: run `setup-notarization.sh` again. Copies in
+use accept any certificate of the same developer team. Never revoke the old one, because macOS then refuses to open the
+releases signed with it. If you ever replace Tuck's own signing key, also change `CERTIFICATE` in
+`.github/workflows/release.yml`.
 
-`./build.sh release` makes the same zip on a Mac that has the key. If you publish that one yourself, tag the release
-`v<version>` and attach `Tuck-<version>.zip`: the updater looks for exactly those names. The zip kept by the Build
+`./build.sh release` and `./build.sh notarized` make the same two zips on a Mac that has the keys. If you publish them
+yourself, tag the release `v<version>` and attach `Tuck-<version>.zip` and `Tuck-<version>-notarized.zip`: the updater looks for exactly those names. The zip kept by the Build
 workflow is not signed with the key, so installed copies refuse it.
 
 ## Settings

@@ -7,7 +7,7 @@
 # new one, everyone has to download the next version by hand.
 set -euo pipefail
 
-NAME="Tuck Release Signing" # UpdateInstaller.certificateName and build.sh look for this name.
+NAME="Tuck Release Signing" # Edition in Release.swift and build.sh look for this name.
 BACKUP=${1:-$HOME/Tuck-release-signing.p12}
 
 if security find-certificate -c "$NAME" >/dev/null 2>&1; then

@@ -30,7 +30,9 @@ final class Updater {
         didSet { if state != oldValue { onChange(state) } }
     }
     private let current = AppVersion.running
-    private let requirement = UpdateInstaller.requirementForUpdates()
+    private let identity = UpdateInstaller.runningIdentity()
+    /// Which download of a release to look for. A local build installs none and only needs to notice new versions.
+    private var edition: Edition { identity?.edition ?? .selfSigned }
     private let session = URLSession(configuration: .ephemeral)
     private var timer: Timer?
     /// The update to offer. Kept apart from `state`, so that it comes back after another message.
@@ -61,7 +63,7 @@ final class Updater {
         guard !isBusy, let current else { return }
         if !quietly { state = .checking }
         fetch(Self.releases.appendingPathComponent("latest")) { data in
-            let release = data.flatMap(Release.init(json:))
+            let release = data.flatMap { Release(json: $0, for: self.edition) }
             if data != nil {
                 Settings.lastUpdateCheck = Date()
                 self.update = release.flatMap { $0.version.isUpdate(from: current, left: Settings.leftVersion) ? $0 : nil }
@@ -104,7 +106,7 @@ final class Updater {
                 return
             }
             Settings.lastUpdateCheck = Date()
-            let latest = Release(json: data)
+            let latest = Release(json: data, for: self.edition)
             let isUpdate = latest?.version.isUpdate(from: current, left: Settings.leftVersion) ?? false
             self.update = isUpdate ? latest : nil
             // The version that was left is only installed if that is the one the user clicked.
@@ -121,7 +123,7 @@ final class Updater {
         guard !isBusy, let current else { return }
         state = .findingPrevious
         fetch(Self.releases.appending(queryItems: [URLQueryItem(name: "per_page", value: "100")])) { data in
-            guard let releases = data.flatMap(Release.list(json:)) else {
+            guard let releases = data.flatMap({ Release.list(json: $0, for: self.edition) }) else {
                 self.state = .failed("Could not look up the previous version", page: nil)
                 return
             }
@@ -159,7 +161,7 @@ final class Updater {
 
     private func install(_ release: Release, over current: AppVersion) {
         // Without a release signature there is nothing to check the download against, so leave it to the user.
-        guard let requirement else {
+        guard let requirement = identity?.requirement else {
             NSWorkspace.shared.open(release.page)
             state = update.map { .available($0) } ?? .idle
             return

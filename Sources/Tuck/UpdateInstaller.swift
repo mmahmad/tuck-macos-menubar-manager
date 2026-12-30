@@ -4,8 +4,9 @@ import Security
 /// Unpacks, checks and installs a downloaded copy of Tuck.
 ///
 /// A release is trusted because of who signed it, not because of where it came from: it has to satisfy the
-/// designated requirement of the copy that is already running, which names Tuck's release certificate. macOS uses
-/// the same requirement to decide whether the new copy keeps the Accessibility permission.
+/// designated requirement of the copy that is already running, which names Tuck's own certificate or, for a
+/// notarized copy, the Apple developer team. macOS uses the same requirement to decide whether the new copy keeps the
+/// Accessibility permission.
 enum UpdateInstaller {
     enum Failure: LocalizedError {
         case unpacking
@@ -23,20 +24,24 @@ enum UpdateInstaller {
         }
     }
 
-    /// Common name of the certificate that `scripts/create-signing-key.sh` makes.
-    static let certificateName = "Tuck Release Signing"
+    /// What decides which updates a copy takes.
+    struct Identity {
+        let edition: Edition
+        /// What an update has to satisfy to replace the copy.
+        let requirement: SecRequirement
+    }
 
-    /// What an update has to satisfy to replace the running copy. Nil if this is not a signed release: an ad-hoc
-    /// signature matches nothing but itself, and a local build is signed with a different certificate.
-    static func requirementForUpdates() -> SecRequirement? {
+    /// The identity of the running copy. Nil if this is not a signed release: an ad-hoc signature matches nothing but
+    /// itself, and a local build is signed with a different certificate.
+    static func runningIdentity() -> Identity? {
         var code: SecCode?
         var staticCode: SecStaticCode?
         guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
               SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return nil }
-        return requirementForUpdates(to: staticCode)
+        return identity(of: staticCode)
     }
 
-    static func requirementForUpdates(to installed: SecStaticCode) -> SecRequirement? {
+    static func identity(of installed: SecStaticCode) -> Identity? {
         var information: CFDictionary?
         let flags = SecCSFlags(rawValue: kSecCSSigningInformation)
         guard SecCodeCopySigningInformation(installed, flags, &information) == errSecSuccess,
@@ -44,10 +49,10 @@ enum UpdateInstaller {
               let leaf = certificates.first else { return nil }
         var name: CFString?
         SecCertificateCopyCommonName(leaf, &name)
-        guard name as String? == certificateName else { return nil }
+        guard let name = name as String?, let edition = Edition(certificateName: name) else { return nil }
         var requirement: SecRequirement?
-        SecCodeCopyDesignatedRequirement(installed, [], &requirement)
-        return requirement
+        guard SecCodeCopyDesignatedRequirement(installed, [], &requirement) == errSecSuccess, let requirement else { return nil }
+        return Identity(edition: edition, requirement: requirement)
     }
 
     /// Unpacks `zip` into `folder` and returns the app inside once it has passed every check.
