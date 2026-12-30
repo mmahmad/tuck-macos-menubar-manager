@@ -86,7 +86,8 @@ Once per project, on a Mac:
 For every release, raise `CFBundleShortVersionString` in `Resources/Info.plist`, describe what is new under that version
 in `CHANGELOG.md`, and merge both into `main`. **That publishes it**: the **Release** workflow builds, tests, signs and
 checks the app, then publishes a release with those notes, and installed copies are offered the update. Merges that
-leave the version alone publish nothing, and a version that already has a release or draft is never touched.
+leave the version alone publish nothing, and a version that already has a release or draft is never touched. If a raised
+version was merged without notes, nothing is published until a merge adds them.
 
 If the workflow fails before publishing, installed copies notice nothing. Delete the draft if it left one, and run the
 workflow again from the Actions tab.

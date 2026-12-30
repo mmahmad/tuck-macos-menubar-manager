@@ -1,11 +1,11 @@
 name: Release
 
 # Builds main, signs it with the release key and publishes a GitHub release for the version in Info.plist.
-# Starts by itself when a merge raises that version. From then on, installed copies are offered the update.
+# Starts by itself when a merge raises that version, or adds the release notes it was missing. From then on, installed copies are offered the update.
 on:
   push:
     branches: [main]
-    paths: [Resources/Info.plist]
+    paths: [Resources/Info.plist, CHANGELOG.md]
   workflow_dispatch:
 
 permissions:
