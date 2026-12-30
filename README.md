@@ -83,13 +83,15 @@ Once per project, on a Mac:
    update themselves to anything you publish. The certificate contains no personal details.
 2. Run `./scripts/upload-signing-key.sh`. It stores the key as a GitHub secret that only workflows on `main` can read.
 
-For every release:
+For every release, raise `CFBundleShortVersionString` in `Resources/Info.plist`, describe what is new under that version
+in `CHANGELOG.md`, and merge both into `main`. **That publishes it**: the **Release** workflow builds, tests, signs and
+checks the app, then publishes a release with those notes, and installed copies are offered the update. Merges that
+leave the version alone publish nothing, and a version that already has a release or draft is never touched.
 
-1. Raise `CFBundleShortVersionString` in `Resources/Info.plist` and merge that into `main`. The **Release** workflow then
-   starts by itself, and builds, signs and drafts the release. Merges that leave the version alone draft nothing.
-2. Edit the notes and publish the draft. Installed copies are offered the update from then on.
+If the workflow fails before publishing, installed copies notice nothing. Delete the draft if it left one, and run the
+workflow again from the Actions tab.
 
-To build a draft again, delete it and run the workflow from the Actions tab.
+If you ever replace the signing key, also change `CERTIFICATE` in `.github/workflows/release.yml`.
 
 `./build.sh release` makes the same zip on a Mac that has the key. If you publish that one yourself, tag the release
 `v<version>` and attach `Tuck-<version>.zip`: the updater looks for exactly those names. The zip kept by the Build
