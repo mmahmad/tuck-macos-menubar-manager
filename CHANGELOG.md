@@ -3,6 +3,12 @@
 What is new in each version, for people who use Tuck. The section for a version becomes the notes of its release, so
 every change that raises the version needs one. Keep each item on one line: GitHub shows line breaks in release notes.
 
+## 0.5.0
+
+- New **Roll Back to Previous Version…** in the gear menu, for when an update causes trouble. Tuck does not offer the version you left again, only newer ones.
+- If you roll back from this version to an older one, that older version does not know this yet, so it will offer 0.5.0 again.
+- **Update** always installs the latest version, even if a newer one came out after Tuck told you about an update.
+
 ## 0.4.0
 
 - The gear menu shows which version is running. **About Tuck** opens a window with the version and a link to the project.
