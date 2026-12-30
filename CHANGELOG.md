@@ -5,6 +5,10 @@ every change that raises the version needs one. Keep each item on one line: GitH
 
 Changes that are not released yet go under **Unreleased**. Cutting a release renames that heading to the new version.
 
+## Unreleased
+
+- New downloads are notarized by Apple, so macOS opens Tuck without the `xattr` command. If you already use Tuck, nothing changes: keep updating from the panel.
+
 ## 0.5.0
 
 - Pin an item to keep it on the menu bar: click the pin beside it in the panel, or select it and press ⌘P. Do the same again to unpin and hide it.

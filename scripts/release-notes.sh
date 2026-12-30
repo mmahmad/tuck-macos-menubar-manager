@@ -12,15 +12,11 @@ fi
 
 # $(…) drops the blank lines at the end, sed the ones at the start.
 sed '/./,$!d' <<< "$NOTES"
-cat <<'INSTALL'
+cat <<INSTALL
 
-**Updating from 0.3.0 or later:** choose **Check for Updates…** in Tuck's gear menu.
+**Already using Tuck 0.3.0 or later?** Choose **Check for Updates…** in Tuck's gear menu. No download needed.
 
-**Installing by hand:** quit Tuck if it is running, unzip, move `Tuck.app` to `/Applications`, then run
+**New to Tuck?** Download \`Tuck-$1-notarized.zip\` below, unzip it, move \`Tuck.app\` to \`/Applications\` and open it. Tuck then asks for Accessibility access. Needs macOS 14 or later, on Apple Silicon or Intel.
 
-```bash
-xattr -dr com.apple.quarantine /Applications/Tuck.app
-```
-
-because the app is not notarized. Open Tuck and grant it Accessibility access when it asks. Needs macOS 14 or later, on Apple Silicon or Intel.
+\`Tuck-$1.zip\` is only for the built-in updater of copies first installed from 0.5.0 or earlier. macOS does not open it when you download it by hand.
 INSTALL

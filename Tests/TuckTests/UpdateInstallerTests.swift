@@ -6,6 +6,7 @@ import XCTest
 /// keychain. The build check provides one; without it they are skipped.
 final class UpdateInstallerTests: XCTestCase {
     private let files = FileManager.default
+    private let certificateName = "Tuck Release Signing"
     private var folder: URL!
 
     override func setUpWithError() throws {
@@ -67,7 +68,7 @@ final class UpdateInstallerTests: XCTestCase {
     private func requirement(of app: URL) throws -> SecRequirement? {
         var code: SecStaticCode?
         XCTAssertEqual(SecStaticCodeCreateWithPath(app as CFURL, [], &code), errSecSuccess)
-        return UpdateInstaller.requirementForUpdates(to: try XCTUnwrap(code))
+        return UpdateInstaller.identity(of: try XCTUnwrap(code))?.requirement
     }
 
     private func run(_ tool: String, _ arguments: String...) throws {
@@ -114,7 +115,7 @@ final class UpdateInstallerTests: XCTestCase {
     }
 
     func testAcceptsAnUpdateSignedWithTheSameKey() throws {
-        let update = try makeUpdate(version: "99.0", signedWith: UpdateInstaller.certificateName)
+        let update = try makeUpdate(version: "99.0", signedWith: certificateName)
         let app = try unpack(update.zip, expecting: "99.0")
         // Both ways round, since this is also how macOS decides whether a permission still applies.
         try UpdateInstaller.checkSignature(of: app, against: XCTUnwrap(requirement(of: signedApp())))
@@ -137,18 +138,18 @@ final class UpdateInstallerTests: XCTestCase {
     }
 
     func testRefusesAnUpdateChangedAfterSigning() throws {
-        let update = try makeUpdate(version: "99.0", signedWith: UpdateInstaller.certificateName)
+        let update = try makeUpdate(version: "99.0", signedWith: certificateName)
         try run("/usr/bin/plutil", "-replace", "CFBundleShortVersionString", "-string", "99.1", update.app.path + "/Contents/Info.plist")
         assertUnpackFails(try zip(update.app), expecting: "99.1", with: .badSignature)
     }
 
     func testRefusesAnOldVersionOfferedAsANewOne() throws {
-        let update = try makeUpdate(version: "0.0.1", signedWith: UpdateInstaller.certificateName)
+        let update = try makeUpdate(version: "0.0.1", signedWith: certificateName)
         assertUnpackFails(update.zip, expecting: "99.0", with: .wrongVersion)
     }
 
     func testAcceptsAnOldVersionThatWasAskedFor() throws {
-        let update = try makeUpdate(version: "0.0.1", signedWith: UpdateInstaller.certificateName)
+        let update = try makeUpdate(version: "0.0.1", signedWith: certificateName)
         _ = try unpack(update.zip, expecting: "0.0.1")
     }
 

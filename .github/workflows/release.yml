@@ -1,12 +1,19 @@
 name: Release
 
-# Builds main, signs it with the release key and publishes a GitHub release for the version in Info.plist.
-# Starts by itself when a merge raises that version. From then on, installed copies are offered the update.
+# Builds main, signs and notarizes it, and publishes a GitHub release for the version in Info.plist. Starts by itself
+# when a merge raises that version. From then on, installed copies are offered the update.
+#
+# A rehearsal, started by hand, does everything except publishing. It shows whether the keys work.
 on:
   push:
     branches: [main]
     paths: [Resources/Info.plist]
   workflow_dispatch:
+    inputs:
+      rehearse:
+        description: Only test building, signing and notarizing. Publish nothing.
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -38,7 +45,7 @@ jobs:
             exit 0
           fi
           message="There already is a release or draft for v$version. Raise the version in Resources/Info.plist, or delete the draft."
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
+          if [ "$GITHUB_EVENT_NAME" = push ] || [ "$REHEARSE" = true ]; then
             echo "::notice::$message"
           else
             echo "::error::$message"
@@ -47,6 +54,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          REHEARSE: ${{ inputs.rehearse }}
 
       - name: Check that it has release notes
         if: steps.version.outputs.is-new == 'true'
@@ -54,13 +62,13 @@ jobs:
 
   publish:
     needs: check
-    if: needs.check.outputs.is-new == 'true'
+    if: needs.check.outputs.is-new == 'true' || inputs.rehearse
     runs-on: macos-26-intel
-    timeout-minutes: 30
-    environment: release # Holds the signing key; only main may use it.
+    timeout-minutes: 75 # Apple can take a while to notarize.
+    environment: release # Holds the signing keys; only main may use it.
     env:
       VERSION: ${{ needs.check.outputs.version }}
-      # SHA-1 of the release certificate. Installed copies refuse an update signed with any other.
+      # SHA-1 of the release certificate. Self-signed copies refuse an update signed with any other.
       CERTIFICATE: 9b566e3221157e968cf69c160d54a66543854629
     steps:
       - uses: actions/checkout@v7
@@ -70,16 +78,38 @@ jobs:
       - name: Run unit tests
         run: swift test
 
-      - name: Import the release signing key
+      - name: Check that notarization is set up
+        run: |
+          if [ -z "$TUCK_DEVELOPER_ID" ] || [ -z "$TUCK_NOTARY_KEY" ]; then
+            echo "::error::The Developer ID certificate or the notary key is missing. Run scripts/setup-notarization.sh on a Mac."
+            exit 1
+          fi
+        env:
+          TUCK_DEVELOPER_ID: ${{ secrets.TUCK_DEVELOPER_ID }}
+          TUCK_NOTARY_KEY: ${{ secrets.TUCK_NOTARY_KEY }}
+
+      - name: Import the signing keys
         run: ./scripts/ci-import-signing-key.sh
         env:
           TUCK_SIGNING_KEY: ${{ secrets.TUCK_SIGNING_KEY }}
           TUCK_SIGNING_KEY_PASSWORD: ${{ secrets.TUCK_SIGNING_KEY_PASSWORD }}
+          TUCK_DEVELOPER_ID: ${{ secrets.TUCK_DEVELOPER_ID }}
+          TUCK_DEVELOPER_ID_PASSWORD: ${{ secrets.TUCK_DEVELOPER_ID_PASSWORD }}
 
-      - name: Build the signed zip
+      - name: Build the update for self-signed copies
         run: ./build.sh release
 
-      - name: Check the zipped app
+      - name: Build and notarize the download for new users
+        run: |
+          export TUCK_NOTARY_KEY_FILE="$RUNNER_TEMP/notary-key.p8"
+          (umask 077 && printf '%s\n' "$TUCK_NOTARY_KEY" > "$TUCK_NOTARY_KEY_FILE")
+          ./build.sh notarized
+        env:
+          TUCK_NOTARY_KEY: ${{ secrets.TUCK_NOTARY_KEY }}
+          TUCK_NOTARY_KEY_ID: ${{ secrets.TUCK_NOTARY_KEY_ID }}
+          TUCK_NOTARY_ISSUER: ${{ secrets.TUCK_NOTARY_ISSUER }}
+
+      - name: Check the self-signed app
         run: |
           ditto -x -k "build/Tuck-$VERSION.zip" "$RUNNER_TEMP/unzipped"
           app="$RUNNER_TEMP/unzipped/Tuck.app"
@@ -88,15 +118,32 @@ jobs:
           codesign --verify --strict -R="identifier \"com.mmahmad.tuck\" and certificate leaf = H\"$CERTIFICATE\"" "$app"
           test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")" = "$VERSION"
 
+      - name: Check the notarized app
+        run: |
+          ditto -x -k "build/Tuck-$VERSION-notarized.zip" "$RUNNER_TEMP/unzipped-notarized"
+          app="$RUNNER_TEMP/unzipped-notarized/Tuck.app"
+          lipo "$app/Contents/MacOS/Tuck" -verify_arch arm64 x86_64
+          xcrun stapler validate "$app"
+          codesign --verify --strict --check-notarization -R="identifier \"com.mmahmad.tuck\" and notarized" "$app"
+          # Later updates have to match this, so it must name the developer team and not one certificate.
+          codesign --display --requirements - "$app" 2>/dev/null | tee "$RUNNER_TEMP/requirement"
+          grep -q 'certificate leaf\[subject.OU\]' "$RUNNER_TEMP/requirement"
+          test "$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")" = "$VERSION"
+
       # Published only once the upload has been checked. If a step fails before that, the draft stays for a person.
       - name: Publish the release
+        if: ${{ !inputs.rehearse }}
         run: |
-          zip="Tuck-$VERSION.zip"
+          notarized="Tuck-$VERSION-notarized.zip"
+          update="Tuck-$VERSION.zip"
           ./scripts/release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
-          gh release create "v$VERSION" "build/$zip" --draft --title "Tuck $VERSION" \
+          gh release create "v$VERSION" "build/$notarized#Tuck $VERSION (download this)" \
+            "build/$update#Update for copies installed from 0.5.0 or earlier (used by Tuck itself)" --draft --title "Tuck $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA"
-          gh release download "v$VERSION" --pattern "$zip" --dir "$RUNNER_TEMP/uploaded"
-          cmp "build/$zip" "$RUNNER_TEMP/uploaded/$zip"
+          for zip in "$notarized" "$update"; do
+            gh release download "v$VERSION" --pattern "$zip" --dir "$RUNNER_TEMP/uploaded"
+            cmp "build/$zip" "$RUNNER_TEMP/uploaded/$zip"
+          done
           gh release edit "v$VERSION" --draft=false --latest
         env:
           GH_TOKEN: ${{ github.token }}
