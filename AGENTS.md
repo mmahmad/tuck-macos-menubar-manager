@@ -20,8 +20,13 @@ file has only what is easy to get wrong.
 
 ## Releases, signing and updates
 
-- Merging a higher `CFBundleShortVersionString` in `Resources/Info.plist` starts the Release workflow. Raise it only when
-  asked for a release, and first read "Making a release" in `README.md`.
+- **Most pull requests are not releases.** Leave the version in `Resources/Info.plist` alone. If people who use Tuck will
+  notice the change, add a line for them under `## Unreleased` at the top of `CHANGELOG.md`, and add that heading if it
+  is missing.
+- **Cut a release only when the maintainer asks for one**, for example with "cut a release". Then open a pull request
+  that raises `CFBundleShortVersionString` and `CFBundleVersion` in `Resources/Info.plist`, and renames `## Unreleased`
+  to `## <version>`. Merging it publishes to every installed copy with no further step, so say that in the pull request.
+  "Making a release" in `README.md` has the details.
 - Installed copies accept an update only if it has the same bundle identifier and is signed with the same certificate,
   "Tuck Release Signing". Changing either one, or losing the key, cuts every installed copy off from updates.
 - The updater ignores a release unless the attached file is named exactly `Tuck-<version>.zip`.
